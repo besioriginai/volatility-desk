@@ -45,6 +45,13 @@ dl{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}dt{color:va
 .note{background:var(--panel);border-radius:8px;padding:13px 15px;margin:0 0 16px;max-width:90ch}
 .meter{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin:5px 0 12px}.meter i{display:block;height:100%;background:var(--blue)}
 svg{display:block;width:100%}svg text{fill:var(--mute);font-size:12px}
+#board{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px}
+.card{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:14px 15px;background:var(--panel)}
+.card.ready{border:2px solid var(--good);padding:13px 14px}
+.card .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}.card .top b{font-size:18px;overflow-wrap:anywhere}
+.card .row{display:grid;grid-template-columns:18px 1fr auto;gap:6px;padding:2px 0}.card .foot{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;font-size:13px}
+ol.how{padding-left:22px;max-width:80ch}ol.how li{margin:7px 0}
+#bt td:last-child,#bt th:last-child{white-space:normal}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:min(780px,calc(100vw - 20px));max-height:94vh;padding:20px}
 dialog::backdrop{background:#0009}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -60,11 +67,30 @@ dialog::backdrop{background:#0009}
 <body>
 <header>
 <h1>Volatility desk</h1>
-<nav><a href="#markets">Markets</a><a href="#journal">Journal</a><a href="#review">Review</a></nav>
+<nav><a href="#setups">Setups</a><a href="#markets">Markets</a><a href="#journal">Journal</a><a href="#review">Review</a></nav>
 <span id="net" role="status">Connecting to Hyperliquid…</span>
 </header>
 <main>
-<section id="v-markets">
+<section id="v-setups" hidden>
+ <h2>Best setups</h2>
+ <p class="mute" style="margin:0 0 14px;max-width:85ch">Scores each market on the three breakout rules: a long squeeze, a volume surge and a 30-day high break. A high score means the rules match. It does not mean the trade is likely to win, so read the backtest below.</p>
+ <div class="bar" id="bfilter"></div>
+ <div id="board"></div><p id="bnone" class="note" hidden></p><button id="bmore" style="margin-top:12px" hidden>Show more</button>
+ <h2 style="margin-top:34px">Does a high score mean anything?</h2><div id="bt"></div>
+ <h2 style="margin-top:34px">A simple routine</h2>
+ <ol class="how"><li><b>Pick the market.</b> Skip coins marked dead unless they are breaking out. Expanding ones have more room to move, and normal ones suit smaller targets.</li>
+ <li><b>Wait for one setup.</b> Use the same one every time. The board above looks for a 30-day high break on 1.5x normal volume after a long quiet stretch.</li>
+ <li><b>Set the stop before you enter.</b> Log your entry and stop, and the app shows the stop as a % of 5-day ADR.</li>
+ <li><b>Start with a third.</b> Add the rest only if price confirms, and get out quickly if it doesn't.</li>
+ <li><b>Log the result.</b> Review after 30 trades, then again at 100.</li></ol>
+ <p class="small mute" style="max-width:85ch">Paper trade the first 30, or keep the size tiny. Go easy on leverage, because a liquidation can hit before your stop does.</p>
+ <details class="small mute" style="max-width:85ch"><summary>Exact rules</summary>
+ <p><b>Squeeze.</b> The 20-day Bollinger band width (2 standard deviations) was, within the last 5 completed days, the narrowest it had been for at least 60 days. The count stops at 90.</p>
+ <p><b>Volume.</b> Dollar volume over the last 24 hours is at least 1.5 times the average of the 20 completed days before it.</p>
+ <p><b>Break.</b> Price is above the highest price of the 30 completed days before today.</p>
+ <p><b>Confirmed</b> means all three held at the last daily close, 00:00 UTC, which is what the backtest trades. A break during the day can still fail before the close. Markets averaging under $1M a day are left out.</p></details>
+</section>
+<section id="v-markets" hidden>
  <div id="err" class="note bad" hidden></div>
  <div class="bar">
   <input id="q" type="search" placeholder="Find a coin" aria-label="Find a coin" style="width:150px">
@@ -89,6 +115,7 @@ dialog::backdrop{background:#0009}
 </section>
 <section id="v-review" hidden><div id="rev"></div></section>
 </main>
+<dialog id="sdlg" aria-labelledby="sname"><div id="sbody"></div></dialog>
 <dialog id="dlg" aria-labelledby="dt"><form id="f" novalidate>
  <h2 id="dt">Log a trade</h2>
  <div class="grid">
@@ -137,7 +164,7 @@ const pct=(v,d=1)=>v==null||!isFinite(v)?'–':(v*100).toFixed(d)+'%';
 const money=v=>v==null?'–':v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v>=1e3?'$'+(v/1e3).toFixed(0)+'K':'$'+v.toFixed(0);
 const rr=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'R';
 
-/* ---------- calculations (pure) ---------- */
+/* ---------- calculations (pure) ---------- */ // backtest:start
 // Candles are [time, open, high, low, close]. asOf is when they were fetched.
 function volStats(d,asOf){
   const today0=dayStart(asOf),done=d.filter(k=>k[0]<today0),today=d.find(k=>k[0]===today0)||null;
@@ -202,6 +229,21 @@ function stopVerdict(ts){
   return{v,n:c.length,stopped:st.length,shaken:sh.length,share,p80,wins:heat.length,need:median(sh.map(t=>t.check.need*stopPct(t)).filter(x=>x>0))};
 }
 
+/* Breakout setup, used by both the board and backtest/run.js. Day candles are [time, open, high, low, close, volume]. */
+const RULE={band:20,look:90,squeeze:60,fresh:5,rvol:1.5,high:30,stop:.5,target:3,days:20};
+function bandWidths(closes,n=RULE.band){ // Bollinger band width (2 SD) as a share of its middle
+  return closes.map((_,i)=>{if(i<n-1)return null;const w=closes.slice(i-n+1,i+1),m=mean(w);return 4*Math.sqrt(mean(w.map(x=>(x-m)**2)))/m});
+}
+function setupScore(done,px,volUsd){ // done: completed days before the day being judged
+  const w=bandWidths(done.slice(-(RULE.look+RULE.band+RULE.fresh)).map(k=>k[4]));let squeeze=null;
+  if(w.filter(x=>x!=null).length>RULE.squeeze+RULE.fresh)for(let j=w.length-RULE.fresh;j<w.length;j++){let n=0;while(n<RULE.look&&w[j-n-1]!=null&&w[j-n-1]>w[j])n++;squeeze=Math.max(squeeze??0,n)}
+  const avgVol=done.length>=20?mean(done.slice(-20).map(k=>k[5]*k[4])):null,rvol=avgVol>0?volUsd/avgVol:null;
+  const high=done.length>=RULE.high?Math.max(...done.slice(-RULE.high).map(k=>k[2])):null,dist=high?px/high-1:null;
+  const ok=[squeeze>=RULE.squeeze,rvol>=RULE.rvol,dist>0];
+  return{squeeze,rvol,high,dist,avgVol,ok,score:ok.filter(Boolean).length,complete:squeeze!=null&&rvol!=null&&dist!=null};
+}
+
+// backtest:end
 /* ---------- Hyperliquid API with a rate budget (its limit is 1200 weight a minute) ---------- */
 const URL_='https://api.hyperliquid.xyz/info',LIMIT=1100;
 let spent=[],waiting=[],active=0,pauseTo=0,lastOk=0,fails=0;
@@ -225,11 +267,12 @@ setInterval(pump,500);
 const candles=async(coin,interval,a,b,prio)=>{
   const iv={'1m':6e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'1d':DAY}[interval];
   const d=await api({type:'candleSnapshot',req:{coin,interval,startTime:Math.floor(a),endTime:Math.floor(b)}},20+Math.ceil((b-a)/iv/60),prio);
-  return(d||[]).map(k=>[k.t,+k.o,+k.h,+k.l,+k.c]).sort((x,y)=>x[0]-y[0]);
+  return(d||[]).map(k=>[k.t,+k.o,+k.h,+k.l,+k.c,+k.v]).sort((x,y)=>x[0]-y[0]);
 };
 
 /* ---------- candle cache (IndexedDB, optional) ---------- */
-let idb=null;const idbReady=new Promise(res=>{try{const r=indexedDB.open('vol-desk',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
+let idb=null;try{indexedDB.deleteDatabase('vol-desk')}catch{}
+const idbReady=new Promise(res=>{try{const r=indexedDB.open('vol-desk-2',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
 const cachePut=m=>{try{idb?.transaction('c','readwrite').objectStore('c').put({d:m.d,dAt:m.dAt,m:m.m,mAt:m.mAt},m.coin)}catch{}};
 const cacheAll=()=>new Promise(res=>{if(!idb)return res({});const o={};try{const r=idb.transaction('c').objectStore('c').openCursor();r.onsuccess=()=>{const c=r.result;if(c){o[c.key]=c.value;c.continue()}else res(o)};r.onerror=()=>res(o)}catch{res({})}});
 
@@ -272,7 +315,7 @@ function syncCandles(){ // keep only a few loads queued so the selected and most
   for(const[p,m,k]of jobs.slice(0,5-busy)){m.busy=true;
     (async()=>{try{
       const t=Date.now();
-      if(k==='d'){m.d=await candles(m.coin,'1d',dayStart(t)-30*DAY,t,p+2);m.dAt=t}
+      if(k==='d'){m.d=await candles(m.coin,'1d',dayStart(t)-125*DAY,t,p+2);m.dAt=t}
       else{m.m=await candles(m.coin,'30m',dayStart(t)-6*DAY,t,p+2);m.mAt=t}
       derive(m);cachePut(m);dirty=true;
     }catch{m.failTo=Date.now()+45000}finally{m.busy=false}})();
@@ -323,6 +366,81 @@ function drawChart(m){
   el.onpointermove=el.onpointerdown=e=>{const i=e.target.dataset?.i;$('tip').textContent=i==null?rest:`${lab(k[i])}: ${pct(v[i],2)}, ${price(k[i][3])} to ${price(k[i][2])}`};el.onpointerleave=()=>$('tip').textContent=rest;
 }
 
+/* ---------- best setups board ---------- */
+const BT=/*BACKTEST*/{"made":"2026-12-28","from":"2024-12-11","to":"2026-12-26","coins":323,"delisted":46,"coinDays":68006,"rule":{"band":20,"look":90,"squeeze":60,"fresh":5,"rvol":1.5,"high":30,"stop":0.5,"target":3,"days":20},"cost":{"taker":0.00045,"slip":0.0005,"fundingDay":0.0003},"minVol":1000000,"score":[{"score":3,"n":158,"weeks":44,"win":0.335,"avg":0.256,"gross":0.342,"lo":-0.077,"hi":0.574,"total":40.462,"held":1.351,"target":53,"stop":105,"time":0,"both":1},{"score":2,"n":2178,"weeks":104,"win":0.229,"avg":-0.182,"gross":-0.09,"lo":-0.311,"hi":-0.049,"total":-396.188,"held":1.956,"target":489,"stop":1672,"time":17,"both":11},{"score":1,"n":10156,"weeks":108,"win":0.225,"avg":-0.207,"gross":-0.111,"lo":-0.305,"hi":-0.104,"total":-2103.856,"held":2.351,"target":2226,"stop":7830,"time":100,"both":20},{"score":0,"n":18904,"weeks":108,"win":0.219,"avg":-0.224,"gross":-0.132,"lo":-0.327,"hi":-0.116,"total":-4231.075,"held":2.534,"target":4054,"stop":14699,"time":151,"both":18}],"stops":[{"stop":0.25,"ready":{"n":170,"weeks":44,"win":0.3,"avg":0.046,"gross":0.2,"lo":-0.212,"hi":0.255,"total":7.853,"held":0.484,"target":51,"stop":119,"time":0,"both":6},"none":{"n":38507,"weeks":108,"win":0.236,"avg":-0.218,"gross":-0.058,"lo":-0.295,"hi":-0.142,"total":-8377.888,"held":0.803,"target":9071,"stop":29427,"time":9,"both":264}},{"stop":0.5,"ready":{"n":158,"weeks":44,"win":0.335,"avg":0.256,"gross":0.342,"lo":-0.084,"hi":0.569,"total":40.462,"held":1.351,"target":53,"stop":105,"time":0,"both":1},"none":{"n":18904,"weeks":108,"win":0.219,"avg":-0.224,"gross":-0.132,"lo":-0.325,"hi":-0.116,"total":-4231.075,"held":2.534,"target":4054,"stop":14699,"time":151,"both":18}},{"stop":1,"ready":{"n":130,"weeks":42,"win":0.362,"avg":0.331,"gross":0.397,"lo":-0.101,"hi":0.834,"total":42.969,"held":5.163,"target":43,"stop":81,"time":6,"both":0},"none":{"n":7529,"weeks":108,"win":0.228,"avg":-0.275,"gross":-0.209,"lo":-0.406,"hi":-0.133,"total":-2073.201,"held":7.794,"target":1121,"stop":5349,"time":1059,"both":5}}],"halves":[{"n":46,"weeks":15,"win":0.348,"avg":0.323,"gross":0.391,"lo":-0.362,"hi":0.804,"total":14.862,"held":1.692,"target":16,"stop":30,"time":0,"both":0},{"n":112,"weeks":29,"win":0.33,"avg":0.229,"gross":0.321,"lo":-0.222,"hi":0.636,"total":25.599,"held":1.211,"target":37,"stop":75,"time":0,"both":1}],"split":"2025-12-18","groups":{"core":{"n":127,"weeks":37,"win":0.354,"avg":0.339,"gross":0.417,"lo":-0.037,"hi":0.695,"total":43.028,"held":1.307,"target":45,"stop":82,"time":0,"both":1},"builder":{"n":31,"weeks":15,"win":0.258,"avg":-0.083,"gross":0.032,"lo":-0.74,"hi":0.452,"total":-2.566,"held":1.532,"target":8,"stop":23,"time":0,"both":0}},"unfinished":2}/*END*/;
+let boardMax=12;
+function setupState(m){
+  const now=Date.now();if(!m.s||dayStart(m.dAt)!==dayStart(now)||!(m.s.adr5>0))return null;
+  const done=m.s.done,last=done.at(-1);if(!last)return null;
+  const live=setupScore(done,m.px,m.vol),prev=setupScore(done.slice(0,-1),last[4],last[5]*last[4]),dist=RULE.stop*m.s.adr5;
+  if(!live.complete||live.avgVol<1e6)return null;
+  let x=live,kind=live.score===3?'live':'watch';
+  if(last[0]===dayStart(now)-DAY&&prev.complete&&prev.avgVol>=1e6&&prev.score===3&&m.s.today){ // confirmed at the last close: still open unless its stop or target was reached
+    const e=m.s.today[1],hi=Math.max(m.s.today[2],m.hi),lo=Math.min(m.s.today[3],m.lo);
+    if(lo>e-dist&&hi<e+RULE.target*dist){x={...prev,dist:m.px/prev.high-1};kind='confirmed'}
+  }
+  const entry=x.dist>0?m.px:x.high,short=Math.max(0,-x.dist)/.05+Math.max(0,1-x.rvol/RULE.rvol)+Math.max(0,1-x.squeeze/RULE.squeeze);
+  return{...x,kind,entry,stop:entry-dist,target:entry+RULE.target*dist,adrPct:RULE.stop,short,volOk:m.s.state};
+}
+const signed=v=>v>0?`broken by ${pct(v)}`:`${pct(-v)} away`;
+const ruleRows=x=>[['Squeeze',x.squeeze>=RULE.look?`${RULE.look}+ days`:x.ok[0]?`${x.squeeze} days`:`${x.squeeze} days, needs ${RULE.squeeze}`],['Volume',`${(Math.floor(x.rvol*10)/10).toFixed(1)}x${x.ok[1]?'':`, needs ${RULE.rvol}x`}`],['30-day high',signed(x.dist)]].map(([n,v],i)=>`<span class="row"><span aria-hidden="true" class="${x.ok[i]?'good':'mute'}">${x.ok[i]?'✓':'○'}</span><span class="${x.ok[i]?'':'mute'}">${n}<span style="position:absolute;clip-path:inset(50%)">${x.ok[i]?' met':' not met'}</span></span><b>${v}</b></span>`).join('');
+function waitFor(x){
+  if(x.kind==='confirmed')return'Confirmed at the last daily close';
+  if(x.kind==='live')return'Not confirmed until 00:00 UTC close';
+  const w=[];if(!x.ok[2])w.push(`a break of ${price(x.high)}`);if(!x.ok[1])w.push('more volume');if(!x.ok[0])w.push('a longer squeeze');return'Needs '+w.join(' and ');
+}
+function drawBoard(){
+  const base=[...mk.values()].filter(visible),loaded=base.filter(m=>m.s).length,l=base.map(m=>({m,x:setupState(m)})).filter(o=>o.x&&o.x.score>0);
+  l.sort((a,b)=>b.x.score-a.x.score||(b.x.kind==='confirmed')-(a.x.kind==='confirmed')||a.x.short-b.x.short||b.m.vol-a.m.vol);
+  const n=k=>l.filter(o=>o.x.score===k).length,foc=document.activeElement?.closest?.('.card')?.dataset.setup;
+  $('bfilter').innerHTML=`<span><b>${n(3)}</b> ready, <b>${n(2)}</b> close, <b>${n(1)}</b> building</span><span class="mute small">${loaded<base.length?`Still loading, ${loaded} of ${base.length} markets checked`:`${base.length} markets checked`}. Uses the filters on the Markets tab.</span>`;
+  $('board').innerHTML=l.slice(0,boardMax).map(({m,x})=>`<button class="card ${x.score===3?'ready':''}" data-setup="${esc(m.coin)}"><span class="top"><b>${esc(m.coin)}</b><span class="${x.score===3?'good':'mute'}">${['','Building','Close','Ready'][x.score]} ${x.score}/3</span></span>${ruleRows(x)}<span class="foot" style="display:block">${badge(m.s.state)} <span class="mute">·</span> ${x.score===3?`stop ${pct(x.adrPct,0)} of ADR, ${price(x.stop)}<br>`:''}<span class="${x.kind==='live'?'hot':'mute'}">${waitFor(x)}</span></span></button>`).join('');
+  $('bnone').hidden=l.length>0;$('bnone').textContent=!mk.size||loaded<base.length?'Checking markets, most traded first…':'No market meets any of the three rules right now. That is a normal quiet day.';
+  $('bmore').hidden=l.length<=boardMax;$('bmore').textContent=`Show ${Math.min(12,l.length-boardMax)} more`;
+  if(foc)[...document.querySelectorAll('.card')].find(c=>c.dataset.setup===foc)?.focus();
+}
+function drawBacktest(){
+  if(!BT){$('bt').innerHTML='<p class="mute">The backtest has not been run yet.</p>';return}
+  const[r3,,,r0]=BT.score,rng=x=>x.n?`${rr(x.lo)} to ${rr(x.hi)}`:'–',cost=x=>pct(x,3),
+  line=(n,x)=>`<tr><td>${n}</td><td>${x.n?x.n.toLocaleString('en-US'):0}</td><td>${pct(x.win,0)}</td><td>${rr(x.gross)}</td><td><b>${rr(x.avg)}</b></td><td>${rng(x)}</td></tr>`,
+  head=n=>`<tr><th>${n}</th><th>Trades</th><th>Win rate</th><th>Average before costs</th><th>Average after costs</th><th>Likely range (95%)</th></tr>`;
+  const money_=r3.lo>0?'Ready trades made money in this test.':r3.hi<0?'Ready trades lost money in this test.':r3.avg>0?'Ready trades came out ahead, but not by enough to rule out luck.':'Ready trades lost a little, and the result is too close to zero to rule out luck.';
+  const than=r3.lo>r0.hi?'They did better than days when no rule matched.':r3.hi<r0.lo?'They did worse than days when no rule matched.':'The gap to days when no rule matched is within normal luck.';
+  $('bt').innerHTML=`<p class="note"><b>${money_}</b> ${r3.n} trades averaged ${rr(r3.avg)} each after costs, with a ${pct(r3.win,0)} win rate. ${than}</p>
+  <div class="scroll"><table>${head('Score')}${BT.score.map(x=>line(['No rule met','1 of 3, building','2 of 3, close','3 of 3, ready'][x.score],x)).join('')}</table></div>
+  <h3>Ready trades, split up</h3><div class="scroll"><table>${head('Group')}${line(`Before ${BT.split}`,BT.halves[0])}${line(`From ${BT.split}`,BT.halves[1])}${line('Main crypto perps',BT.groups.core)}${line('Builder markets',BT.groups.builder)}${BT.stops.map(x=>line(`Stop at ${pct(x.stop,0)} of ADR${x.stop===BT.rule.stop?' (used above)':''}`,x.ready)).join('')}</table></div>
+  <details class="small mute" style="max-width:85ch;margin-top:12px"><summary>How this was tested, and its limits</summary>
+  <p>Period: ${BT.from} to ${BT.to}, ${BT.coins} markets, ${BT.delisted} of them since delisted. Each trade buys at the open after the signal day closes, with a stop ${pct(BT.rule.stop,0)} of 5-day ADR below, a ${BT.rule.target}R target and an exit after ${BT.rule.days} days. One trade per market at a time within each score. These settings were chosen before seeing any result.</p>
+  <p>Costs per side: ${cost(BT.cost.taker)} taker fee and an assumed ${cost(BT.cost.slip)} slippage. Funding is a flat assumed ${cost(BT.cost.fundingDay)} a day, not the real history. Builder market fees can differ, and only builder markets trading over $200K a day now were included, which can flatter their row. Prices come from 4-hour candles; if one candle touched both the stop and the target, it counts as a loss.</p>
+  <p>Hyperliquid only provides recent candles, so this covers a limited stretch of market conditions, and it tests longs only. Many markets move together, so the trades are not independent; the range allows for that by resampling whole weeks. It tests full entries at the daily close, not breaks during the day, starter sizes or your own judgement. Past results may not repeat.</p></details>`;
+}
+function openSetup(coin){
+  const m=mk.get(coin),x=m&&setupState(m);if(!x)return;
+  $('sbody').innerHTML=`<div class="bar" style="justify-content:space-between"><h2 id="sname" style="margin:0">${esc(coin)} <span class="${x.score===3?'good':'mute'}" style="font-weight:500">${['','Building','Close','Ready'][x.score]} ${x.score}/3</span></h2><button id="sclose">Close</button></div>
+  <div class="mute">${waitFor(x)}</div><svg id="schart" height="300" role="img" aria-label="Last 60 days with Bollinger bands, the 30-day high and the suggested stop" style="margin-top:10px"></svg><div id="schip" class="small mute" style="min-height:20px"></div>
+  <div class="card" style="margin:10px 0;cursor:default">${ruleRows(x)}</div>
+  <dl style="max-width:420px"><dt>${x.dist>0?'Entry, price now':'Entry, if it breaks'}</dt><dd>${price(x.entry)}</dd><dt>Suggested stop, ${pct(x.adrPct,0)} of 5-day ADR</dt><dd>${price(x.stop)}</dd><dt>Target, ${RULE.target}R</dt><dd>${price(x.target)}</dd></dl>
+  <p class="small mute">These levels copy the backtest's rules. ${BT?`There, Ready trades averaged ${rr(BT.score[0].avg)} each after costs, with a likely range of ${rr(BT.score[0].lo)} to ${rr(BT.score[0].hi)}.`:''}</p>
+  <button class="main" id="slog">Fill in the journal</button>`;
+  $('sdlg').showModal();$('sclose').onclick=()=>$('sdlg').close();
+  $('slog').onclick=()=>{$('sdlg').close();const f=v=>+v.toPrecision(5);openTrade(null,coin,{entry:f(x.entry),stop:f(x.stop),target:f(x.target),setup:'Squeeze breakout'})};
+  drawSetupChart(m,x);
+}
+function drawSetupChart(m,x){
+  const el=$('schart'),W=el.clientWidth||700,H=300,all=[...m.s.done];if(m.s.today){const t=m.s.today;all.push([t[0],t[1],Math.max(t[2],m.hi),Math.min(t[3],m.lo),m.px])}
+  const cl=all.map(k=>k[4]),from=Math.max(0,all.length-60),k=all.slice(from),bands=k.map((_,i)=>{const w=cl.slice(Math.max(0,from+i-19),from+i+1);if(w.length<20)return null;const a=mean(w),sd=Math.sqrt(mean(w.map(v=>(v-a)**2)));return[a-2*sd,a+2*sd]});
+  const vals=[...k.flatMap(c=>[c[2],c[3]]),...bands.filter(Boolean).flat(),x.high,x.stop],hi=Math.max(...vals),lo=Math.min(...vals),R=92,bw=(W-R)/k.length,X=i=>(i+.5)*bw,Y=v=>10+(H-34)*(hi-v)/((hi-lo)||1);
+  const b=bands.map((v,i)=>v&&[X(i),Y(v[0]),Y(v[1])]).filter(Boolean),area=b.length?`<path d="M${b.map(p=>p[0]+' '+p[2]).join('L')}L${[...b].reverse().map(p=>p[0]+' '+p[1]).join('L')}Z" fill="var(--blue)" opacity=".14"/>`:'';
+  let ly=Y(x.high),sy=Y(x.stop);if(Math.abs(ly-sy)<28){const mid=(ly+sy)/2,d=x.high>x.stop?-14:14;ly=mid+d;sy=mid-d}
+  const line=(v,y,n,dash)=>`<line x1="0" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--ink)" stroke-width="1.5" ${dash?'stroke-dasharray="5 4"':''}/><text x="${W-R+6}" y="${y-2}">${n}</text><text x="${W-R+6}" y="${y+11}">${price(v)}</text>`;
+  const day=c=>new Date(c[0]).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  el.innerHTML=area+k.map((c,i)=>{const up=c[4]>=c[1],y=Y(Math.max(c[1],c[4])),h=Math.max(1,Math.abs(Y(c[1])-Y(c[4]))),w=Math.max(2,bw*.62);return`<g stroke="var(--blue)" fill="${up?'var(--bg)':'var(--blue)'}"><line x1="${X(i)}" x2="${X(i)}" y1="${Y(c[2])}" y2="${Y(c[3])}"/><rect x="${X(i)-w/2}" y="${y}" width="${w}" height="${h}"/></g>`}).join('')+line(x.high,ly,'30-day high')+line(x.stop,sy,'Stop',1)
+  +`<text x="0" y="${H-4}">${day(k[0])}</text><text x="${W-R}" y="${H-4}" text-anchor="end">${day(k.at(-1))}</text>`+k.map((c,i)=>`<rect data-i="${i}" x="${i*bw}" y="0" width="${bw}" height="${H-20}" fill="transparent" stroke="none"/>`).join('');
+  const rest='Shaded area: Bollinger bands. Hollow candles closed up, filled ones closed down.';$('schip').textContent=rest;
+  el.onpointermove=el.onpointerdown=e=>{const c=k[e.target.dataset?.i];$('schip').textContent=c?`${day(c)}: open ${price(c[1])}, high ${price(c[2])}, low ${price(c[3])}, close ${price(c[4])}`:rest};el.onpointerleave=()=>$('schip').textContent=rest;
+}
+
 /* ---------- journal ---------- */
 let trades=(store.get('vd-trades',[])||[]).map(clean).filter(Boolean),editing=null,adrMode='auto',adrSeq=0;
 function clean(t){ // accept only well-formed records, from storage or a backup file
@@ -348,10 +466,11 @@ function drawJournal(){
 const local=t=>{const d=new Date(t);return new Date(t-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
 const findCoin=s=>{s=s.trim();if(mk.has(s))return s;const l=s.toLowerCase();return[...mk.keys()].find(c=>c.toLowerCase()===l)||null};
 const F=['coin','side','time','entry','stop','target','adr','risk','size','try','setup','struct','mode','grade','vol','exit','xtime','fees','notes'];
-function openTrade(id,coin){
+function openTrade(id,coin,preset){
   editing=trades.find(t=>t.id===id)||null;const t=editing||{coin:coin||'',side:1,time:Date.now(),risk:store.get('vd-risk',null),try:1};
   for(const k of F){let v=t[k];if(k==='time'||k==='xtime')v=v==null?'':local(v);$('t-'+k).value=v??''}
   if(!editing&&coin){$('t-entry').value=mk.get(coin)?.px??'';$('t-vol').value=['dead','normal','expanding'].includes(mk.get(coin)?.s?.state)?mk.get(coin).s.state:''}
+  if(preset)for(const k in preset)$('t-'+k).value=preset[k];
   $('dt').textContent=editing?'Edit trade':'Log a trade';$('del').hidden=!editing;$('del').textContent='Delete';$('ferr').textContent='';
   adrMode=editing?(editing.adr?'kept':'auto'):'auto';adrSeq++;$('dlg').showModal();if(adrMode==='auto')fetchAdr();drawRuler();
 }
@@ -449,25 +568,27 @@ function drawReview(){
 }
 
 /* ---------- wiring ---------- */
-const view=()=>['journal','review'].includes(location.hash.slice(1))?location.hash.slice(1):'markets';
-function redraw(){const v=view();for(const x of['markets','journal','review'])$('v-'+x).hidden=x!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  drawMarkets();if(v==='markets')drawDetail();else if(v==='journal')drawJournal();else drawReview()}
+const view=()=>['markets','journal','review'].includes(location.hash.slice(1))?location.hash.slice(1):'setups';
+function redraw(){const v=view();for(const x of['setups','markets','journal','review'])$('v-'+x).hidden=x!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  drawMarkets();if(v==='setups')drawBoard();else if(v==='markets')drawDetail();else if(v==='journal')drawJournal();else drawReview()}
 addEventListener('hashchange',redraw);addEventListener('resize',()=>{clearTimeout(redraw.t);redraw.t=setTimeout(redraw,200)});
 addEventListener('storage',e=>{if(e.key==='vd-trades'){trades=(store.get('vd-trades',[])||[]).map(clean).filter(Boolean);redraw()}});
 $('rows').onclick=e=>{const c=e.target.closest('tr')?.dataset.coin;if(!c)return;ui.sel=c;saveUi();drawMarkets();drawDetail();syncCandles();if(innerWidth<=1050)$('detail').scrollIntoView({block:'start'})};
+$('board').onclick=e=>{const c=e.target.closest('.card');if(c)openSetup(c.dataset.setup)};
+$('bmore').onclick=()=>{boardMax+=12;drawBoard()};
 $('heads').onclick=e=>{const k=e.target.dataset.sort;if(!k)return;if(ui.sort===k)ui.dir*=-1;else{ui.sort=k;ui.dir=k==='coin'?1:-1}saveUi();drawMarkets()};
 $('chips').onclick=e=>{const s=e.target.dataset.state;if(!s)return;ui.state=ui.state===s?'':s;saveUi();drawMarkets()};
 $('jrows').onclick=e=>{const id=e.target.dataset.id;if(id)openTrade(id)};
 for(const k of['q','group','minvol']){$(k).value=ui[k];$(k).oninput=()=>{ui[k]=$(k).value;saveUi();drawMarkets()}}
 setInterval(()=>{ // skip the redraw while a finger or mouse button is down
-  if(dirty&&!redraw.down){dirty=false;$('coins').childElementCount!==mk.size&&($('coins').innerHTML=[...mk.values()].sort((a,b)=>b.vol-a.vol).map(m=>`<option value="${esc(m.coin)}">`).join(''));drawMarkets();if(view()==='markets'){if(!$('detail').matches(':hover'))drawDetail()}else if(view()==='journal')drawJournal()}else if(!redraw.down)$('net').textContent&&fails>3&&drawMarkets()},1500);
+  if(dirty&&!redraw.down){dirty=false;$('coins').childElementCount!==mk.size&&($('coins').innerHTML=[...mk.values()].sort((a,b)=>b.vol-a.vol).map(m=>`<option value="${esc(m.coin)}">`).join(''));drawMarkets();if(view()==='setups')drawBoard();else if(view()==='markets'){if(!$('detail').matches(':hover'))drawDetail()}else if(view()==='journal')drawJournal()}else if(!redraw.down)$('net').textContent&&fails>3&&drawMarkets()},1500);
 addEventListener('pointerdown',()=>redraw.down=true,true);for(const x of['pointerup','pointercancel'])addEventListener(x,()=>setTimeout(()=>redraw.down=false,50),true);
 async function poll(){
   const now=Date.now();
   if(!document.hidden||!mk.size)for(const d of dexs)if(now-(dexAt[d]||0)>(d?3e5:2e4)&&!poll[d]){poll[d]=true;loadDex(d).catch(()=>{dexAt[d]=Date.now()-(d?285e3:1e4)}).finally(()=>poll[d]=false)}
   if(!document.hidden)syncCandles();
 }
-(async()=>{persist();redraw();await idbReady;cached=await cacheAll();
+(async()=>{persist();drawBacktest();redraw();await idbReady;cached=await cacheAll();
   poll();setInterval(poll,2000);checkTrades();setInterval(checkTrades,6e4);navigator.storage?.persist?.().catch(()=>{});
   const getDexs=async()=>{try{dexs=['',...(await api({type:'perpDexs'},20,1)).filter(Boolean).map(d=>d.name)]}catch{setTimeout(getDexs,15000)}};getDexs();
 })();
