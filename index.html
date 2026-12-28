@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://api.hyperliquid.xyz; img-src data:">
+<title>Volatility desk and journal</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111315);--panel:light-dark(#f3f4f4,#1a1d20);--ink:light-dark(#111315,#eceeef);
+--mute:light-dark(#5a6066,#9ba2a8);--line:light-dark(#dcdfe1,#2d3236);--blue:light-dark(#2a78d6,#3987e5);
+--good:light-dark(#006300,#4fc04f);--bad:light-dark(#b92d2d,#f08080);--hot:light-dark(#a04400,#f0a060);--sel:light-dark(#e6effb,#1d2c40)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,main{padding-inline:max(16px,2.2vw)}
+header{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:12px 0}h2{font-size:19px;margin:0 0 10px;line-height:1.2}h3{font-size:15px;margin:22px 0 8px}
+nav{display:flex;gap:4px}nav a{padding:13px 12px 11px;color:var(--mute);text-decoration:none;border-bottom:2px solid transparent}
+nav a[aria-current]{color:var(--ink);border-color:var(--blue);font-weight:600}
+#net{margin-left:auto;color:var(--mute);font-size:13px}
+main{padding-block:18px 60px;max-width:1500px}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 11px;min-height:40px}
+textarea{width:100%;min-height:74px}button{cursor:pointer}button:hover{border-color:var(--mute)}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+button.link{border:0;background:none;padding:0;min-height:0;font-weight:600;text-align:left}
+button[aria-pressed=true]{background:var(--sel);border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center}
+.mute{color:var(--mute)}.small{font-size:13px}.good{color:var(--good)}.bad{color:var(--bad)}.hot{color:var(--hot)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 6px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--mute);font-size:13px;vertical-align:bottom}
+th button{border:0;background:none;padding:0;min-height:0;color:inherit;font-size:13px}
+th[aria-sort] button{color:var(--ink);font-weight:600}
+th:first-child,td:first-child,.l{text-align:left!important}
+#rows tr{cursor:pointer}#rows tr:hover{background:var(--panel)}#rows tr.on{background:var(--sel)}
+#detail{background:var(--panel);border-radius:10px;padding:18px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.big{font-size:27px;font-weight:650;line-height:1.1}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}dt{color:var(--mute)}dd{margin:0;text-align:right;font-weight:550}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin:8px 0 20px}
+.figs span{display:block;color:var(--mute);font-size:13px}.figs b{font-size:25px;line-height:1.2;font-weight:650}
+.note{background:var(--panel);border-radius:8px;padding:13px 15px;margin:0 0 16px;max-width:90ch}
+.meter{height:7px;background:var(--line);border-radius:4px;overflow:hidden;margin:5px 0 12px}.meter i{display:block;height:100%;background:var(--blue)}
+svg{display:block;width:100%}svg text{fill:var(--mute);font-size:12px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:min(780px,calc(100vw - 20px));max-height:94vh;padding:20px}
+dialog::backdrop{background:#0009}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.grid label,.wide{display:block;font-size:13px;color:var(--mute)}.grid input,.grid select{width:100%;margin-top:3px;color:var(--ink);font-size:16px}
+.wide textarea{margin-top:3px;color:var(--ink);font-size:16px}
+#ruler{background:var(--sel);border-radius:8px;padding:12px 14px;margin:14px 0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 16px;display:flex;gap:14px;align-items:center;z-index:9}
+#toast button{color:inherit;background:none;border:0;text-decoration:underline;min-height:0;padding:0}
+@media(max-width:1050px){.split{grid-template-columns:minmax(0,1fr)}#detail{order:-1;position:static;max-height:none}}
+@media(max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#net{margin:0 0 8px;width:100%}th,td{padding:8px 7px}}
+</style>
+</head>
+<body>
+<header>
+<h1>Volatility desk</h1>
+<nav><a href="#markets">Markets</a><a href="#journal">Journal</a><a href="#review">Review</a></nav>
+<span id="net" role="status">Connecting to Hyperliquid…</span>
+</header>
+<main>
+<section id="v-markets">
+ <div id="err" class="note bad" hidden></div>
+ <div class="bar">
+  <input id="q" type="search" placeholder="Find a coin" aria-label="Find a coin" style="width:150px">
+  <select id="group" aria-label="Market group"><option value="all">All perps</option><option value="core">Main crypto perps</option><option value="hip3">Builder markets (stocks, metals…)</option></select>
+  <select id="minvol" aria-label="Minimum 24h volume"><option value="0">Any volume</option><option value="250000">Over $250K a day</option><option value="1000000">Over $1M a day</option><option value="10000000">Over $10M a day</option></select>
+  <span id="chips" class="bar" style="margin:0"></span>
+ </div>
+ <div class="split">
+  <div><div class="scroll"><table><thead><tr id="heads"></tr></thead><tbody id="rows"></tbody></table></div>
+  <p id="none" class="mute" hidden>No markets match these filters.</p>
+  <details class="small mute" style="margin-top:14px;max-width:85ch"><summary>How the numbers are worked out</summary>
+  <p>Days are UTC, as on Hyperliquid's daily candles, and averages use completed days only. ATR is a simple average of true range; TradingView smooths its ATR, so its figure can differ a little. ADR is the average of high minus low over 5 days. Percentages are of the current price.</p>
+  <p><b>Label.</b> Two readings against a 20-day average range: the last 3 completed days, and today so far. The larger one sets the label. Below 0.7 times is dead, above 1.3 times is expanding. Weekends and holidays pull the 3-day reading and the 5-day ADR down, so a Monday can use up its ADR early. The cut-offs are a starting point, not a tested edge.</p>
+  <p><b>Sessions.</b> Asia runs from 00:00 UTC to the London open, London from 08:00 London time to the New York open, and New York from 09:30 to 16:00 New York time, with daylight saving handled. The hours after New York closes belong to no session.</p></details></div>
+  <aside id="detail" aria-label="Selected market"></aside>
+ </div>
+</section>
+<section id="v-journal" hidden>
+ <div class="bar"><button class="main" id="add">Log a trade</button><button id="csv">Export CSV</button><button id="backup">Save backup</button><button id="restore">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden><span id="saved" class="small mute"></span></div>
+ <div id="jempty" class="note"><b>No trades yet.</b> Log the coin, entry and stop. The app looks up the 5-day ADR at your entry time and records your stop as a percentage of it. Past trades work too.</div>
+ <div class="scroll"><table id="jtable"><thead><tr><th>Opened</th><th class="l">Trade</th><th class="l">Setup</th><th>Try</th><th>Entry</th><th>Stop</th><th>Stop % of ADR</th><th>Result</th><th class="l">After the stop</th></tr></thead><tbody id="jrows"></tbody></table></div>
+</section>
+<section id="v-review" hidden><div id="rev"></div></section>
+</main>
+<dialog id="dlg" aria-labelledby="dt"><form id="f" novalidate>
+ <h2 id="dt">Log a trade</h2>
+ <div class="grid">
+  <label>Coin<input id="t-coin" list="coins" autocomplete="off" required></label>
+  <label>Side<select id="t-side"><option value="1">Long</option><option value="-1">Short</option></select></label>
+  <label style="grid-column:span 2">Entry time (your local time)<input id="t-time" type="datetime-local"></label>
+  <label>Average entry<input id="t-entry" inputmode="decimal"></label>
+  <label>First stop<input id="t-stop" inputmode="decimal"></label>
+  <label>Target<input id="t-target" inputmode="decimal"></label>
+  <label>5-day ADR<input id="t-adr" inputmode="decimal"></label>
+  <label>1R in dollars<input id="t-risk" inputmode="decimal"></label>
+  <label>Size in coins<input id="t-size" inputmode="decimal"></label>
+  <label>Attempt<select id="t-try"><option value="1">First</option><option value="2">Second</option><option value="3">Third or later</option></select></label>
+  <label>Setup<input id="t-setup" list="setups" autocomplete="off"></label>
+ </div>
+ <div id="ruler" aria-live="polite"></div>
+ <div class="grid">
+  <label>Structure<select id="t-struct"><option value="">Not set</option><option>Base</option><option>V-reversal</option><option>Other</option></select></label>
+  <label>Mode<select id="t-mode"><option value="">Not set</option><option>Aggressive defence</option><option>Cautious defence</option><option>Defensive buying</option><option>Aggressive buying</option></select></label>
+  <label>Grade<select id="t-grade"><option value="">Not set</option><option>A</option><option>B</option><option>C</option></select></label>
+  <label>Volatility that day<select id="t-vol"><option value="">Not set</option><option value="dead">Dead</option><option value="normal">Normal</option><option value="expanding">Expanding</option></select></label>
+ </div>
+ <h3>Close (leave empty while the trade is open)</h3>
+ <div class="grid">
+  <label>Average exit<input id="t-exit" inputmode="decimal"></label>
+  <label style="grid-column:span 2">Exit time (your local time)<input id="t-xtime" type="datetime-local"></label>
+  <label>Fees and funding, $<input id="t-fees" inputmode="decimal"></label>
+ </div>
+ <label class="wide" style="margin-top:12px">Notes<textarea id="t-notes"></textarea></label>
+ <p id="ferr" class="bad" role="alert"></p>
+ <div class="bar" style="margin:0"><button class="main" type="submit">Save trade</button><button type="button" id="cancel">Cancel</button><button type="button" id="del" style="margin-left:auto" class="bad">Delete</button></div>
+</form></dialog>
+<datalist id="coins"></datalist><datalist id="setups"></datalist>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), DAY=864e5, HALF=18e5;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const median=a=>quant(a,.5);
+function quant(a,q){if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),i=(s.length-1)*q,f=Math.floor(i);return s[f]+(s[Math.min(f+1,s.length-1)]-s[f])*(i-f)}
+const dayStart=t=>Math.floor(t/DAY)*DAY;
+const num=v=>{if(v==null||String(v).trim()==='')return null;const n=Number(String(v).replace(/[,\s$]/g,''));return Number.isFinite(n)?n:NaN};
+const price=v=>v==null||!isFinite(v)?'–':Math.abs(v)>=1e4?Math.round(v).toLocaleString('en-US'):v===0?'0':Number(v.toPrecision(5)).toLocaleString('en-US',{maximumFractionDigits:10});
+const pct=(v,d=1)=>v==null||!isFinite(v)?'–':(v*100).toFixed(d)+'%';
+const money=v=>v==null?'–':v>=1e9?'$'+(v/1e9).toFixed(1)+'B':v>=1e6?'$'+(v/1e6).toFixed(1)+'M':v>=1e3?'$'+(v/1e3).toFixed(0)+'K':'$'+v.toFixed(0);
+const rr=v=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'R';
+
+/* ---------- calculations (pure) ---------- */
+// Candles are [time, open, high, low, close]. asOf is when they were fetched.
+function volStats(d,asOf){
+  const today0=dayStart(asOf),done=d.filter(k=>k[0]<today0),today=d.find(k=>k[0]===today0)||null;
+  const tr=done.map((k,i)=>i?Math.max(k[2],done[i-1][4])-Math.min(k[3],done[i-1][4]):null);
+  const atr=n=>done.length>n?mean(tr.slice(-n)):null;
+  const rng=done.map(k=>k[2]-k[3]),rp=done.map(k=>(k[2]-k[3])/k[1]);
+  const base=mean(rp.slice(-23,-3)),recent=mean(rp.slice(-3)),enough=done.length>=13&&base>0;
+  const ratio=enough?recent/base:null,tr0=today&&enough?(today[2]-today[3])/today[1]/base:null;
+  const level=enough?Math.max(ratio,tr0??0):null,state=!enough?'new':level>1.3?'expanding':level<.7?'dead':'normal';
+  return{atr14:atr(14),atr7:atr(7),adr5:done.length>=5?mean(rng.slice(-5)):null,today,done,ratio,todayRatio:tr0,state};
+}
+function zoneAt(tz,y,m,d,h,min){ // UTC time of a wall-clock time in tz
+  const guess=Date.UTC(y,m,d,h,min);
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}).formatToParts(guess).map(x=>[x.type,+x.value]));
+  return guess-(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)-guess);
+}
+const boundsMemo={};
+function dayBounds(t0){
+  if(boundsMemo[t0])return boundsMemo[t0];
+  const u=new Date(t0),a=[u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate()];
+  const lon=zoneAt('Europe/London',...a,8,0),ny=zoneAt('America/New_York',...a,9,30),end=zoneAt('America/New_York',...a,16,0);
+  return boundsMemo[t0]=[['Asia',t0,lon],['London',lon,ny],['New York',ny,end]];
+}
+function sessions(m,asOf){
+  const out=[];
+  for(let i=6;i>=0;i--)for(const[name,a,b]of dayBounds(dayStart(asOf)-i*DAY)){
+    if(a>asOf)continue;
+    const k=m.filter(c=>c[0]>=a&&c[0]<b);
+    if(!k.length||m[0][0]>a)continue; // never show a session we only hold part of
+    const hi=Math.max(...k.map(c=>c[2])),lo=Math.min(...k.map(c=>c[3]));
+    out.push({name,a,b,range:hi-lo,pct:(hi-lo)/k[0][1],live:b>asOf});
+  }
+  const ny=out.filter(s=>s.name==='New York'),last=ny.at(-1)||null,before=ny.slice(0,-1).slice(-5);
+  return{ny:last,nyAvg:before.length>=3?mean(before.map(s=>s.pct)):null,nyN:before.length,prior:out.filter(s=>!s.live).slice(-2).reverse(),live:out.find(s=>s.live)||null};
+}
+function tradeR(t){ // net result in R
+  if(t.exit==null||!t.size||!t.risk)return null;
+  return(t.side*(t.exit-t.entry)*t.size-(t.fees||0))/t.risk;
+}
+const stopPct=t=>t.adr?Math.abs(t.entry-t.stop)/t.adr:null;
+function pathCheck(t,k,iv,asOf){ // what price did during the trade and in the 24h after it
+  const dist=Math.abs(t.entry-t.stop),s=t.side,adv=c=>s>0?t.entry-c[3]:c[2]-t.entry,fav=c=>s>0?c[2]-t.entry:t.entry-c[3];
+  const during=k.filter(c=>c[0]>=t.time&&c[0]+iv<=t.xtime),ex=s*(t.exit-t.entry);
+  const mae=Math.max(0,-ex,...during.map(adv))/dist,mfe=Math.max(0,ex,...during.map(fav))/dist;
+  const stopped=s*(t.exit-t.stop)<=dist*.1,end=t.xtime+DAY;
+  let shaken=null,need=null;
+  if(stopped){shaken=false;let worst=mae;
+    for(const c of k){if(c[0]<t.xtime||c[0]+iv>end)continue;worst=Math.max(worst,adv(c)/dist);if(fav(c)>=dist){shaken=true;need=worst;break}}}
+  return{mae,mfe,stopped,shaken,need,final:asOf>=end||shaken===true||!stopped};
+}
+function summarise(ts){
+  const r=ts.map(tradeR).filter(x=>x!=null),w=r.filter(x=>x>0),l=r.filter(x=>x<=0);
+  let run=0,worst=0;for(const x of r){run=x<=0?run+1:0;worst=Math.max(worst,run)}
+  const wr=r.length?w.length/r.length:null,aw=mean(w),al=l.length?-mean(l):null;
+  return{n:r.length,wins:w.length,wr,aw,al,exp:mean(r),total:r.reduce((a,b)=>a+b,0),need:w.length&&l.length?(1-wr)/wr*al:null,worst};
+}
+function stopVerdict(ts){
+  const c=ts.filter(t=>t.check?.final&&tradeR(t)!=null),st=c.filter(t=>t.check.stopped),sh=st.filter(t=>t.check.shaken);
+  const heat=c.filter(t=>tradeR(t)>0).map(t=>t.check.mae),share=st.length?sh.length/st.length:null,p80=quant(heat,.8);
+  let v='early';
+  if(c.length>=30)v=st.length>=10&&share>=.35?'tight':heat.length>=5&&p80<.5?'wide':st.length>=10&&heat.length>=5?'fit':'early';
+  return{v,n:c.length,stopped:st.length,shaken:sh.length,share,p80,wins:heat.length,need:median(sh.map(t=>t.check.need*stopPct(t)).filter(x=>x>0))};
+}
+
+/* ---------- Hyperliquid API with a rate budget (its limit is 1200 weight a minute) ---------- */
+const URL_='https://api.hyperliquid.xyz/info',LIMIT=1100;
+let spent=[],waiting=[],active=0,pauseTo=0,lastOk=0,fails=0;
+const api=(body,w,prio=5)=>new Promise((ok,no)=>{waiting.push({body,w,prio,ok,no});pump()});
+function pump(){
+  const now=Date.now();spent=spent.filter(x=>now-x.t<6e4);
+  waiting.sort((a,b)=>a.prio-b.prio);
+  while(waiting.length&&active<5&&now>=pauseTo&&spent.reduce((a,x)=>a+x.w,0)+waiting[0].w<=LIMIT){
+    const j=waiting.shift();spent.push({t:now,w:j.w});active++;send(j);
+  }
+}
+async function send(j){
+  try{
+    const r=await fetch(URL_,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(j.body),signal:AbortSignal.timeout(20000)});
+    if(r.status===429){pauseTo=Date.now()+15000;waiting.push(j);return}
+    if(!r.ok)throw new Error('Hyperliquid answered '+r.status);
+    const d=await r.json();lastOk=Date.now();fails=0;j.ok(d);
+  }catch(e){fails++;j.no(e)}finally{active--;pump()}
+}
+setInterval(pump,500);
+const candles=async(coin,interval,a,b,prio)=>{
+  const iv={'1m':6e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'1d':DAY}[interval];
+  const d=await api({type:'candleSnapshot',req:{coin,interval,startTime:Math.floor(a),endTime:Math.floor(b)}},20+Math.ceil((b-a)/iv/60),prio);
+  return(d||[]).map(k=>[k.t,+k.o,+k.h,+k.l,+k.c]).sort((x,y)=>x[0]-y[0]);
+};
+
+/* ---------- candle cache (IndexedDB, optional) ---------- */
+let idb=null;const idbReady=new Promise(res=>{try{const r=indexedDB.open('vol-desk',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch{res()}});
+const cachePut=m=>{try{idb?.transaction('c','readwrite').objectStore('c').put({d:m.d,dAt:m.dAt,m:m.m,mAt:m.mAt},m.coin)}catch{}};
+const cacheAll=()=>new Promise(res=>{if(!idb)return res({});const o={};try{const r=idb.transaction('c').objectStore('c').openCursor();r.onsuccess=()=>{const c=r.result;if(c){o[c.key]=c.value;c.continue()}else res(o)};r.onerror=()=>res(o)}catch{res({})}});
+
+/* ---------- settings ---------- */
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}};
+const ui=Object.assign({q:'',group:'all',minvol:'1000000',state:'',sort:'vol',dir:-1,sel:'BTC'},store.get('vd-ui',{}));ui.q='';
+const saveUi=()=>store.set('vd-ui',ui);
+
+/* ---------- markets ---------- */
+const mk=new Map();let cached={},dexs=[''],dirty=true,dexAt={};
+async function loadDex(dex){
+  const[meta,ctx]=await api(dex?{type:'metaAndAssetCtxs',dex}:{type:'metaAndAssetCtxs'},20,1);
+  const now=Date.now();dexAt[dex]=now;
+  meta.universe.forEach((u,i)=>{
+    const c=ctx[i];if(u.isDelisted||!c||c.markPx==null){mk.delete(u.name);return}
+    let m=mk.get(u.name);if(!m){m={coin:u.name,dex,...(cached[u.name]||{})};mk.set(u.name,m);derive(m)}
+    m.px=+c.markPx;m.prev=+c.prevDayPx;m.vol=+c.dayNtlVlm;m.funding=+c.funding;
+    const d0=dayStart(now);if(m.hiDay!==d0){m.hiDay=d0;m.hi=m.lo=m.px}
+    m.hi=Math.max(m.hi,m.px);m.lo=Math.min(m.lo,m.px);
+  });
+  dirty=true;
+}
+function derive(m){if(m.d)m.s=volStats(m.d,m.dAt);if(m.m)m.ss=sessions(m.m,m.mAt)}
+function todayRange(m){
+  const t=m.s?.today;if(!m.s)return null;const d0=dayStart(Date.now());
+  const own=t&&t[0]===d0,hi=Math.max(own?t[2]:-Infinity,m.hiDay===d0?m.hi:-Infinity),lo=Math.min(own?t[3]:Infinity,m.hiDay===d0?m.lo:Infinity);
+  return own&&hi>=lo?hi-lo:null;
+}
+const inGroup=m=>ui.group==='all'||(ui.group==='core')===(m.dex==='');
+const visible=m=>m.vol>=+ui.minvol&&inGroup(m);
+function syncCandles(){ // keep only a few loads queued so the selected and most traded coins go first
+  const now=Date.now(),busy=[...mk.values()].filter(m=>m.busy).length;if(busy>=5||now<pauseTo)return;
+  const jobs=[];
+  for(const m of mk.values()){
+    if(m.busy||now<(m.failTo||0)||!visible(m)&&m.coin!==ui.sel)continue;const sel=m.coin===ui.sel;
+    if(!m.dAt||now-m.dAt>(sel?9e4:18e5)||dayStart(m.dAt)!==dayStart(now))jobs.push([sel?0:!m.d?1:3,m,'d']);
+    else if(!m.mAt||now-m.mAt>(sel?9e4:18e5))jobs.push([sel?0:!m.m?2:4,m,'m']);
+  }
+  jobs.sort((a,b)=>a[0]-b[0]||b[1].vol-a[1].vol);
+  for(const[p,m,k]of jobs.slice(0,5-busy)){m.busy=true;
+    (async()=>{try{
+      const t=Date.now();
+      if(k==='d'){m.d=await candles(m.coin,'1d',dayStart(t)-30*DAY,t,p+2);m.dAt=t}
+      else{m.m=await candles(m.coin,'30m',dayStart(t)-6*DAY,t,p+2);m.mAt=t}
+      derive(m);cachePut(m);dirty=true;
+    }catch{m.failTo=Date.now()+45000}finally{m.busy=false}})();
+  }
+}
+const COLS=[['coin','Market',m=>m.coin.toLowerCase()],['state','Label',m=>({dead:1,normal:2,expanding:3})[m.s?.state]??null],['px','Price',m=>m.px],['chg','24h',m=>m.prev?m.px/m.prev-1:null],['vol','24h volume',m=>m.vol],
+['atr14','ATR 14d',m=>m.s?.atr14!=null?m.s.atr14/m.px:null],['atr7','ATR 7d',m=>m.s?.atr7!=null?m.s.atr7/m.px:null],['adr','ADR 5d',m=>m.s?.adr5!=null?m.s.adr5/m.px:null],
+['used','ADR used today',m=>m.s?.adr5?(todayRange(m)??NaN)/m.s.adr5:null],['ny','NY session',m=>m.ss?.ny?.pct??null],['prior','Prior two sessions',m=>m.ss?.prior.length?m.ss.prior[0].pct:null]];
+const colVal=Object.fromEntries(COLS.map(c=>[c[0],c[2]]));
+const NAMES={dead:'Dead',normal:'Normal',expanding:'Expanding',new:'Too new'};
+const badge=s=>s?`<span class="${s==='expanding'?'hot':s==='normal'?'':'mute'}">${{dead:'▁',normal:'▄',expanding:'█',new:'·'}[s]} ${NAMES[s]}</span>`:'<span class="mute">–</span>';
+function drawMarkets(){
+  const base=[...mk.values()].filter(visible),loaded=base.filter(m=>m.s).length,withS=base.filter(m=>m.ss).length;
+  const cnt=s=>base.filter(m=>m.s?.state===s).length;
+  $('chips').innerHTML=['expanding','normal','dead'].map(s=>`<button data-state="${s}" aria-pressed="${ui.state===s}">${NAMES[s]} ${cnt(s)}</button>`).join('');
+  $('heads').innerHTML=COLS.map(([k,n])=>`<th${k==='state'?' class="l"':''}${ui.sort===k?` aria-sort="${ui.dir<0?'descending':'ascending'}"`:''}><button data-sort="${k}">${n}${ui.sort===k?(ui.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
+  const q=ui.q.trim().toLowerCase(),v=colVal[ui.sort];
+  const pool=q?[...mk.values()].filter(m=>m.coin.toLowerCase().includes(q)&&inGroup(m)):base;
+  const list=pool.filter(m=>!ui.state||m.s?.state===ui.state).sort((a,b)=>{const x=v(a),y=v(b),nx=x==null||x!==x,ny=y==null||y!==y;return nx||ny?nx-ny:(x<y?-1:x>y?1:0)*ui.dir});
+  $('rows').innerHTML=list.map(m=>{const c=colVal,ch=c.chg(m),pr=m.ss?.prior;
+    return`<tr data-coin="${esc(m.coin)}" class="${m.coin===ui.sel?'on':''}"><td><button class="link">${esc(m.coin)}</button></td><td class="l">${badge(m.s?.state)}</td><td>${price(m.px)}</td><td class="${ch>0?'good':ch<0?'bad':''}">${ch>0?'+':''}${pct(ch)}</td><td>${money(m.vol)}</td><td>${pct(c.atr14(m))}</td><td>${pct(c.atr7(m))}</td><td>${pct(c.adr(m))}</td><td>${pct(c.used(m),0)}</td><td>${pct(c.ny(m))}</td><td>${pr?.length?pr.map(s=>`${s.name==='New York'?'NY':s.name} ${pct(s.pct)}`).join(', '):'–'}</td></tr>`}).join('');
+  $('none').hidden=!!list.length||!mk.size;
+  const off=fails>3&&Date.now()-lastOk>2e4;
+  $('net').textContent=off?'Offline':!mk.size?'Connecting to Hyperliquid…':loaded<base.length?`Loading daily ranges, most traded first: ${loaded} of ${base.length}`:withS<base.length?`Loading sessions: ${withS} of ${base.length}`:`Live, ${base.length} markets`;
+  $('err').hidden=!off;$('err').textContent=off?'Hyperliquid can\'t be reached from this page. Check your connection. If you opened this as a preview, download the file and open it in your browser. Your journal still works.':'';
+}
+const PLAY={dead:'Range has dried up. Fewer trades and nearer targets, or log off and build.',normal:'Bread-and-butter day. Take singles, with targets inside the usual daily range.',expanding:'Range is opening up. Fewer, larger targets and longer holds can fit, and a stop needs more room in dollars, so size down to keep 1R the same.',new:'Not enough history to label this market yet.'};
+function drawDetail(){
+  const m=mk.get(ui.sel);if(!m){$('detail').innerHTML='<p class="mute">Pick a market to see its ranges.</p>';return}
+  const s=m.s,ss=m.ss,used=s?.adr5?todayRange(m)/s.adr5:null,fig=(n,v)=>`<dt>${n}</dt><dd>${v==null?'–':`${price(v)} <span class="mute">${pct(v/m.px)}</span>`}</dd>`;
+  const sl=(n,x)=>`<dt>${n}</dt><dd>${price(x.range)} <span class="mute">${pct(x.pct)}</span></dd>`;
+  $('detail').innerHTML=`<div class="bar" style="justify-content:space-between"><div><h2 style="margin:0">${esc(m.coin)}</h2><span class="big">${price(m.px)}</span></div><button class="main" id="log">Log trade</button></div>
+  ${s?`<p style="margin:0 0 12px"><b>${badge(s.state)}</b>${s.ratio!=null?` <span class="mute small">last 3 days ran ${s.ratio.toFixed(2)}x the 20-day average${s.todayRatio!=null?`, today ${s.todayRatio.toFixed(2)}x so far`:''}</span>`:''}<br>${PLAY[s.state]}</p>
+  <dl>${fig('ATR, 14 days',s.atr14)}${fig('ATR, 7 days',s.atr7)}${fig('ADR, 5 days',s.adr5)}${fig("Today's range so far",todayRange(m))}</dl>
+  ${used!=null&&s.today?`<div class="small mute" style="margin-top:10px">${pct(used,0)} of the 5-day ADR is used</div><div class="meter"><i style="width:${Math.min(100,used*100)}%"></i></div>`:''}`:'<p class="mute">Loading daily ranges…</p>'}
+  <h3>Sessions</h3>${ss?`<dl>${ss.ny?sl('New York'+(ss.ny.live?', live':', last'),ss.ny):''}${ss.nyAvg!=null?`<dt>New York, prior ${ss.nyN} average</dt><dd>${pct(ss.nyAvg)}</dd>`:''}${ss.prior.map((x,i)=>sl(`${x.name}, ${i?'one before':'last completed'}`,x)).join('')}</dl>`:'<p class="mute">Loading sessions…</p>'}
+  ${s?.done.length?'<h3>Daily range, % of open</h3><svg id="chart" height="150" role="img" aria-label="Daily range over the last 21 completed days"></svg><div id="tip" class="small mute" style="min-height:20px"></div>':''}
+  ${s?.adr5?`<h3>Stop distance from ${price(m.px)}</h3><table><tr><th>% of ADR</th><th>Distance</th><th>Long stop</th><th>Short stop</th></tr>${[.1,.2,.3,.5].map(p=>`<tr><td>${p*100}%</td><td>${price(p*s.adr5)}</td><td>${price(m.px-p*s.adr5)}</td><td>${price(m.px+p*s.adr5)}</td></tr>`).join('')}</table>`:''}`;
+  $('log').onclick=()=>openTrade(null,m.coin);drawChart(m);
+}
+function drawChart(m){
+  const el=$('chart');if(!el)return;const k=m.s.done.slice(-21),v=k.map(c=>(c[2]-c[3])/c[1]),W=el.clientWidth||340,H=150,top=16,bot=20,max=Math.max(...v)||1,bw=(W-40)/k.length,y=x=>top+(H-top-bot)*(1-x/max),avg=mean(v.slice(-5));
+  const lab=c=>new Date(c[0]).toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  el.innerHTML=k.map((c,i)=>{const h=H-bot-y(v[i]),x=i*bw,w=Math.max(2,bw-2),r=Math.min(3,h,w/2);return`<path d="M${x} ${H-bot}v${-(h-r)}q0 ${-r} ${r} ${-r}h${w-2*r}q${r} 0 ${r} ${r}v${h-r}z" fill="var(--blue)" opacity="${i>=k.length-5?1:.45}"/><rect data-i="${i}" x="${x}" y="0" width="${bw}" height="${H-bot}" fill="transparent"/>`}).join('')
+  +(k.length>=5?`<line x1="${(k.length-5)*bw}" x2="${W-38}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--ink)" stroke-width="1.5"/><text x="${W-35}" y="${y(avg)+4}">${pct(avg)}</text>`:'')+`<text x="0" y="${H-4}">${lab(k[0])}</text><text x="${W-40}" y="${H-4}" text-anchor="end">${lab(k.at(-1))}</text>`;
+  const rest='Dark bars and the line are the last 5 days.';$('tip').textContent=rest;
+  el.onpointermove=el.onpointerdown=e=>{const i=e.target.dataset?.i;$('tip').textContent=i==null?rest:`${lab(k[i])}: ${pct(v[i],2)}, ${price(k[i][3])} to ${price(k[i][2])}`};el.onpointerleave=()=>$('tip').textContent=rest;
+}
+
+/* ---------- journal ---------- */
+let trades=(store.get('vd-trades',[])||[]).map(clean).filter(Boolean),editing=null,adrMode='auto',adrSeq=0;
+function clean(t){ // accept only well-formed records, from storage or a backup file
+  if(!t||typeof t!=='object')return null;const n=k=>typeof t[k]==='number'&&isFinite(t[k])?t[k]:null,s=(k,m=80)=>typeof t[k]==='string'?t[k].slice(0,m):'';
+  const o={id:s('id')||crypto.randomUUID(),coin:s('coin',40),side:t.side===-1?-1:1,time:n('time'),entry:n('entry'),stop:n('stop'),target:n('target'),adr:n('adr'),adrSource:t.adrSource==='manual'?'manual':'auto',risk:n('risk'),size:n('size'),try:[1,2,3].includes(t.try)?t.try:1,setup:s('setup'),struct:s('struct'),mode:s('mode'),grade:s('grade'),vol:s('vol'),exit:n('exit'),xtime:n('xtime'),fees:n('fees')||0,notes:s('notes',5000),check:null};
+  if(!o.coin||o.time==null||!(o.entry>0)||!(o.stop>0)||o.entry===o.stop)return null;
+  const c=t.check;if(c&&typeof c.mae==='number'&&typeof c.mfe==='number')o.check={mae:c.mae,mfe:c.mfe,stopped:!!c.stopped,shaken:c.shaken==null?null:!!c.shaken,need:typeof c.need==='number'?c.need:null,final:!!c.final,at:+c.at||0};
+  return o;
+}
+function persist(){
+  const ok=store.set('vd-trades',trades);
+  const b=store.get('vd-backup',null);$('saved').className='small '+(ok?'mute':'bad');
+  $('saved').textContent=!ok?'This browser refused to save. Use Save backup now.':'Saved in this browser only. '+(b?`Last backup ${new Date(b).toLocaleDateString()}.`:'No backup yet.');
+}
+const byTime=()=>[...trades].sort((a,b)=>b.time-a.time);
+function drawJournal(){
+  $('jempty').hidden=trades.length>0;$('jtable').hidden=!trades.length;
+  $('jrows').innerHTML=byTime().map(t=>{const r=tradeR(t),px=mk.get(t.coin)?.px,open=t.exit==null,lr=open&&px&&t.size&&t.risk?t.side*(px-t.entry)*t.size/t.risk:null,c=t.check;
+    const after=open?'':!c?'<span class="mute">Checking candles…</span>':!c.stopped?`<span class="mute">Went ${pct(c.mae,0)} of the way to the stop</span>`:c.shaken?`<span class="hot">Reached +1R within 24h</span>`:c.final?'Stop was right':'<span class="mute">Watching for 24h</span>';
+    return`<tr><td><button class="link" data-id="${esc(t.id)}">${new Date(t.time).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</button></td><td class="l">${t.side>0?'Long':'Short'} ${esc(t.coin)}</td><td class="l">${esc(t.setup)||'–'}</td><td>${t.try===3?'3+':t.try}</td><td>${price(t.entry)}</td><td>${price(t.stop)}</td><td><b>${pct(stopPct(t))}</b></td><td class="${(r??lr)>0?'good':(r??lr)<0?'bad':''}">${open?(lr!=null?rr(lr)+' open':'Open'):r!=null?rr(r):'Needs size and 1R'}</td><td class="l">${after}</td></tr>`}).join('');
+  $('setups').innerHTML=[...new Set(trades.map(t=>t.setup).filter(Boolean))].map(s=>`<option value="${esc(s)}">`).join('');
+}
+const local=t=>{const d=new Date(t);return new Date(t-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
+const findCoin=s=>{s=s.trim();if(mk.has(s))return s;const l=s.toLowerCase();return[...mk.keys()].find(c=>c.toLowerCase()===l)||null};
+const F=['coin','side','time','entry','stop','target','adr','risk','size','try','setup','struct','mode','grade','vol','exit','xtime','fees','notes'];
+function openTrade(id,coin){
+  editing=trades.find(t=>t.id===id)||null;const t=editing||{coin:coin||'',side:1,time:Date.now(),risk:store.get('vd-risk',null),try:1};
+  for(const k of F){let v=t[k];if(k==='time'||k==='xtime')v=v==null?'':local(v);$('t-'+k).value=v??''}
+  if(!editing&&coin){$('t-entry').value=mk.get(coin)?.px??'';$('t-vol').value=['dead','normal','expanding'].includes(mk.get(coin)?.s?.state)?mk.get(coin).s.state:''}
+  $('dt').textContent=editing?'Edit trade':'Log a trade';$('del').hidden=!editing;$('del').textContent='Delete';$('ferr').textContent='';
+  adrMode=editing?(editing.adr?'kept':'auto'):'auto';adrSeq++;$('dlg').showModal();if(adrMode==='auto')fetchAdr();drawRuler();
+}
+const formTime=k=>{const v=$('t-'+k).value;return v?new Date(v).getTime():null};
+async function fetchAdr(){ // 5 completed UTC days before the entry
+  if(adrMode==='manual')return;const seq=++adrSeq,coin=findCoin($('t-coin').value),t=formTime('time');
+  $('t-adr').value='';adrMode='auto';if(!coin||!t){drawRuler();return}
+  drawRuler('Looking up the 5-day ADR…');
+  try{const d0=dayStart(t),k=(await candles(coin,'1d',d0-6*DAY,d0-1,0)).filter(c=>c[0]<d0).slice(-5);
+    if(seq!==adrSeq)return;
+    if(k.length<5){drawRuler('This market had fewer than 5 completed days then. Type an ADR to use instead.');return}
+    $('t-adr').value=+mean(k.map(c=>c[2]-c[3])).toPrecision(8);drawRuler();
+  }catch{if(seq===adrSeq)drawRuler('Could not load the ADR. Type it in, or save and edit the trade later.')}
+}
+function drawRuler(msg){
+  const g=k=>num($('t-'+k).value),e=g('entry'),s=g('stop'),a=g('adr'),k=g('risk'),x=g('target'),z=g('size'),d=e>0&&s>0?Math.abs(e-s):null,side=+$('t-side').value;
+  let h=msg?`<div>${msg}</div>`:'';
+  if(d){h+=`<div><span class="big">${a>0?pct(d/a):'–'}</span> of 5-day ADR <span class="mute">stop is ${price(d)} away, ${pct(d/e,2)} of price${x>0?`, target pays ${(side*(x-e)/d).toFixed(1)} to 1`:''}</span></div>`;
+    if(k>0){const full=k/d,f=v=>+v.toPrecision(4);h+=`<div class="bar" style="margin:9px 0 0"><button type="button" data-size="${f(full)}">Full size ${f(full)}</button><button type="button" data-size="${f(full/3)}">One-third starter ${f(full/3)}</button>${z>0?`<span class="mute">${money(z*e)} position, ${(z*d/k).toFixed(2)}R at the stop</span>`:''}</div>`}
+  }else if(!msg)h='<span class="mute">Enter your entry and stop to see the stop as a % of 5-day ADR.</span>';
+  $('ruler').innerHTML=h;
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();
+  const v=k=>$('t-'+k).value,o={},bad=m=>{$('ferr').textContent=m};
+  for(const[k,n]of[['entry','Entry'],['stop','Stop'],['target','Target'],['adr','5-day ADR'],['risk','1R'],['size','Size'],['exit','Exit'],['fees','Fees']]){o[k]=num(v(k));if(o[k]!==o[k])return bad(n+' must be a number.');if(o[k]!=null&&k!=='fees'&&o[k]<=0)return bad(n+' must be above zero.')}
+  o.coin=findCoin(v('coin'))||(mk.size?null:v('coin').trim())||(editing&&editing.coin===v('coin')?editing.coin:null);
+  if(!o.coin)return bad('That coin is not a Hyperliquid perp. Pick one from the list.');
+  o.side=+v('side');o.time=formTime('time');o.xtime=formTime('xtime');
+  if(!o.time)return bad('Add the entry time.');if(o.entry==null||o.stop==null)return bad('Add an entry and a stop.');
+  if(o.side*(o.entry-o.stop)<=0)return bad(`A ${o.side>0?'long':'short'} needs its first stop ${o.side>0?'below':'above'} the entry.`);
+  if(o.time>Date.now()+6e4)return bad('The entry time is in the future.');
+  if((o.exit==null)!==(o.xtime==null)){if(o.exit!=null&&!o.xtime)return bad('Add the exit time.');return bad('Add the exit price.')}
+  if(o.xtime!=null&&(o.xtime<o.time||o.xtime>Date.now()+6e4))return bad('The exit time must be after the entry and not in the future.');
+  if(o.exit!=null&&!(o.size&&o.risk))return bad('Add the size and 1R so the result can be counted in R.');
+  for(const k of['setup','struct','mode','grade','vol','notes'])o[k]=v(k).trim();o.try=+v('try');o.id=editing?.id||crypto.randomUUID();o.adrSource=adrMode==='manual'||(adrMode==='kept'&&editing.adrSource==='manual')?'manual':'auto';
+  if(editing&&['coin','side','time','entry','stop','exit','xtime'].every(k=>editing[k]===o[k]))o.check=editing.check;
+  const t=clean(o);if(!t)return bad('Something in this trade is not valid.');
+  trades=editing?trades.map(x=>x.id===t.id?t:x):[...trades,t];if(o.risk)store.set('vd-risk',o.risk);
+  persist();$('dlg').close();redraw();checkTrades();
+});
+$('f').addEventListener('input',e=>{const id=e.target.id;
+  if(id==='t-adr'){adrSeq++;adrMode=e.target.value.trim()?'manual':'auto';drawRuler()}else if(id==='t-coin'||id==='t-time'){if(adrMode==='kept')adrMode='auto';clearTimeout(fetchAdr.t);fetchAdr.t=setTimeout(fetchAdr,350)}else drawRuler()});
+$('ruler').addEventListener('click',e=>{const z=e.target.dataset.size;if(z){$('t-size').value=z;drawRuler()}});
+$('cancel').onclick=()=>$('dlg').close();
+$('del').onclick=()=>{const t=editing;trades=trades.filter(x=>x.id!==t.id);persist();$('dlg').close();redraw();toast('Trade deleted.',()=>{trades.push(t);persist();redraw()})};
+function toast(msg,undo){const el=$('toast');el.textContent=msg;if(undo){const b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{undo();el.hidden=true};el.append(b)}el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,8000)}
+let checking=false;
+async function checkTrades(){ // replay real candles for closed trades
+  if(checking)return;checking=true;
+  try{for(const t of[...trades]){
+    if(t.exit==null||t.check?.final||Date.now()-(t.check?.at||0)<6e5||Date.now()<(t.retry||0))continue;
+    const now=Date.now(),end=Math.min(now,t.xtime+DAY),opt=[['1m',6e4],['5m',3e5],['15m',9e5],['1h',36e5],['1d',DAY]].find(([,iv])=>(now-t.time)/iv<4900&&(end-t.time)/iv<=2000);
+    if(!opt)continue;
+    try{const k=await candles(t.coin,opt[0],t.time-opt[1],end,1);if(!k.length)throw 0;
+      const live=trades.find(x=>x.id===t.id);if(live!==t)continue; // edited meanwhile
+      t.check={...pathCheck(t,k,opt[1],now),at:now};persist();redraw();
+    }catch{t.retry=now+12e4}
+  }}finally{checking=false}
+}
+function download(name,type,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('add').onclick=()=>openTrade(null,'');
+$('backup').onclick=()=>{download(`journal-backup-${local(Date.now()).slice(0,10)}.json`,'application/json',JSON.stringify({app:'vol-desk',version:1,trades},null,1));store.set('vd-backup',Date.now());persist()};
+$('csv').onclick=()=>{const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@\t]/.test(s))s="'"+s;return/[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s},iso=t=>t==null?'':new Date(t).toISOString();
+  const rows=[['opened_utc','coin','side','setup','attempt','entry','stop','target','adr_5d','stop_pct_of_adr','one_r_usd','size','exit','closed_utc','fees_usd','result_r','structure','mode','grade','volatility','max_adverse_pct_of_stop','stopped','reached_1r_after_stop','notes']];
+  for(const t of byTime().reverse())rows.push([iso(t.time),t.coin,t.side>0?'long':'short',t.setup,t.try,t.entry,t.stop,t.target,t.adr,stopPct(t)==null?'':+(stopPct(t)*100).toFixed(2),t.risk,t.size,t.exit,iso(t.xtime),t.fees,tradeR(t)==null?'':+tradeR(t).toFixed(3),t.struct,t.mode,t.grade,t.vol,t.check?+(t.check.mae*100).toFixed(1):'',t.check?.stopped,t.check?.shaken,t.notes]);
+  download('journal.csv','text/csv',rows.map(r=>r.map(cell).join(',')).join('\r\n'))};
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const raw=JSON.parse(await f.text()),list=(Array.isArray(raw)?raw:raw.trades).map(clean).filter(Boolean),old=trades,have=new Set(trades.map(t=>t.id)),fresh=list.filter(t=>!have.has(t.id));trades=[...trades,...fresh];persist();redraw();checkTrades();toast(`Added ${fresh.length} trades. ${list.length-fresh.length} were already here.`,()=>{trades=old;persist();redraw()})}catch{toast('That file is not a journal backup.')}};
+
+/* ---------- review ---------- */
+const GROUPS={stop:['Stop size, % of ADR',t=>{const p=stopPct(t);return p==null?'No ADR':p<.1?'Under 10%':p<.2?'10 to 20%':p<.3?'20 to 30%':p<.5?'30 to 50%':'Over 50%'}],try:['Attempt',t=>['','First','Second','Third or later'][t.try]],setup:['Setup',t=>t.setup||'Not set'],vol:['Volatility',t=>NAMES[t.vol]||'Not set'],struct:['Structure',t=>t.struct||'Not set'],mode:['Mode',t=>t.mode||'Not set'],grade:['Grade',t=>t.grade||'Not set'],coin:['Coin',t=>t.coin]};
+const ORDER=['Under 10%','10 to 20%','20 to 30%','30 to 50%','Over 50%','First','Second','Third or later','Dead','Normal','Expanding'];
+function groupTable(ts,key){const g=new Map();for(const t of ts){const k=GROUPS[key][1](t);g.has(k)?g.get(k).push(t):g.set(k,[t])}
+  const pos=k=>{const i=ORDER.indexOf(k);return i<0?99:i};
+  return`<div class="scroll"><table><tr><th>${GROUPS[key][0]}</th><th>Trades</th><th>Win rate</th><th>Average result</th><th>Total</th><th>Stopped, then +1R</th></tr>${[...g].sort((a,b)=>pos(a[0])-pos(b[0])||b[1].length-a[1].length).map(([k,l])=>{const s=summarise(l),st=l.filter(t=>t.check?.stopped);return`<tr><td>${esc(k)}</td><td>${s.n}</td><td>${pct(s.wr,0)}</td><td>${rr(s.exp)}</td><td>${rr(s.total)}</td><td>${st.length?`${st.filter(t=>t.check.shaken).length} of ${st.length}`:'–'}</td></tr>`}).join('')}</table></div>`}
+function drawReview(){
+  const ts=byTime().reverse().filter(t=>tradeR(t)!=null).sort((a,b)=>a.xtime-b.xtime),s=summarise(ts),v=stopVerdict(ts);
+  if(!s.n){$('rev').innerHTML='<div class="note"><b>Nothing to review yet.</b> Close a trade in the journal and its result shows here. The stop check needs 30 closed trades for a first read and 100 for one you can lean on.</div>';return}
+  const win=!s.wins?'No winners yet, so there is no break-even figure.':s.need==null?'No losers yet, so there is no break-even figure.':`At a ${pct(s.wr,0)} win rate and an average loss of ${s.al.toFixed(2)}R, winners must average ${s.need.toFixed(2)}R to break even. Yours average ${s.aw.toFixed(2)}R, so they ${s.aw>s.need?'cover it':'do not cover it yet'}.`;
+  const facts=`${v.shaken} of ${v.stopped} stopped trades reached +1R within 24 hours.${v.wins?` 80% of winners went no more than ${pct(v.p80,0)} of the way to the stop.`:''}`;
+  const verdict={early:`Too early to call: ${v.n} of the 30 checked trades needed, with at least 10 stop-outs and 5 winners.`,tight:`Your stops look too tight.${v.need?` The typical one that recovered needed about ${pct(v.need,0)} of ADR.`:''}`,wide:'Your stops look wider than they need to be.',fit:'Your stops look about right.'}[v.v]+(v.v!=='early'&&v.n<100?' This is a first read. Give it 100 trades before changing the rule.':'');
+  $('rev').innerHTML=`<h2>${s.n} of 100 trades closed</h2><div class="meter" style="max-width:420px"><i style="width:${Math.min(100,s.n)}%"></i></div>
+  <div class="figs"><div><span>Total</span><b>${rr(s.total)}</b></div><div><span>Average per trade</span><b>${rr(s.exp)}</b></div><div><span>Win rate</span><b>${pct(s.wr,0)}</b></div><div><span>Average winner</span><b>${rr(s.aw)}</b></div><div><span>Average loser</span><b>${s.al==null?'–':rr(-s.al)}</b></div><div><span>Longest losing run</span><b>${s.worst}</b></div></div>
+  <p class="note"><b>Do the winners pay for the losers?</b> ${win}</p><p class="note"><b>Too tight or too wide?</b> ${verdict} ${facts}</p>
+  <h3>Result by stop size</h3><svg id="scat" height="240" role="img" aria-label="Each closed trade: stop as a percentage of ADR against result in R"></svg><div id="stip" class="small mute" style="min-height:20px"></div>
+  <div class="bar" style="margin-top:18px"><label for="gsel">Break down by</label><select id="gsel">${Object.entries(GROUPS).map(([k,g])=>`<option value="${k}"${k===(ui.gsel||'stop')?' selected':''}>${g[0]}</option>`).join('')}</select></div><div id="gt">${groupTable(ts,ui.gsel in GROUPS?ui.gsel:'stop')}</div>
+  <p class="small mute" style="max-width:85ch">Results are net of the fees you enter. A stop counts as too tight when at least 35% of stop-outs reached +1R in the next 24 hours, and as too wide when 80% of winners stayed inside half the stop. These cut-offs are rules of thumb. Small groups swing a lot, so compare counts before results.</p>`;
+  $('gsel').onchange=e=>{ui.gsel=e.target.value;saveUi();$('gt').innerHTML=groupTable(ts,ui.gsel)};
+  const p=ts.filter(t=>stopPct(t)!=null),el=$('scat'),W=el.clientWidth||700,H=240,L=38,B=34,mx=Math.max(.3,...p.map(stopPct))*1.08,R=p.map(tradeR),hi=Math.max(1,...R)*1.1,lo=Math.min(-1,...R)*1.15,X=a=>L+(W-L-10)*a/mx,Y=r=>8+(H-B-8)*(hi-r)/(hi-lo);
+  const step=[.05,.1,.2,.5,1,2,5].find(x=>mx/x<=6)||10,ys=[1,2,5,10,20,50].find(x=>(hi-lo)/x<=6)||100;let g='';
+  for(let r=Math.ceil(lo/ys)*ys;r<=hi;r+=ys)g+=`<line x1="${L}" x2="${W}" y1="${Y(r)}" y2="${Y(r)}" stroke="var(${r===0?'--mute':'--line'})"/><text x="${L-6}" y="${Y(r)+4}" text-anchor="end">${r}R</text>`;
+  for(let i=0;i*step<=mx;i++)g+=`<text x="${X(i*step)}" y="${H-18}" text-anchor="middle">${Math.round(i*step*100)}%</text>`;
+  el.setAttribute('viewBox',`0 0 ${W} ${H}`);el.innerHTML=g+`<text x="${W}" y="${H-3}" text-anchor="end">Stop, % of 5-day ADR</text>`+p.map((t,i)=>`<circle data-i="${i}" cx="${X(stopPct(t))}" cy="${Y(tradeR(t))}" r="5" fill="var(--blue)" stroke="var(--bg)" stroke-width="2"/>`).join('');
+  el.onpointerover=el.onpointerdown=e=>{const t=p[e.target.dataset?.i];if(t)$('stip').textContent=`${t.coin} ${t.side>0?'long':'short'}: stop ${pct(stopPct(t))} of ADR, ${rr(tradeR(t))}`};
+}
+
+/* ---------- wiring ---------- */
+const view=()=>['journal','review'].includes(location.hash.slice(1))?location.hash.slice(1):'markets';
+function redraw(){const v=view();for(const x of['markets','journal','review'])$('v-'+x).hidden=x!==v;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  drawMarkets();if(v==='markets')drawDetail();else if(v==='journal')drawJournal();else drawReview()}
+addEventListener('hashchange',redraw);addEventListener('resize',()=>{clearTimeout(redraw.t);redraw.t=setTimeout(redraw,200)});
+addEventListener('storage',e=>{if(e.key==='vd-trades'){trades=(store.get('vd-trades',[])||[]).map(clean).filter(Boolean);redraw()}});
+$('rows').onclick=e=>{const c=e.target.closest('tr')?.dataset.coin;if(!c)return;ui.sel=c;saveUi();drawMarkets();drawDetail();syncCandles();if(innerWidth<=1050)$('detail').scrollIntoView({block:'start'})};
+$('heads').onclick=e=>{const k=e.target.dataset.sort;if(!k)return;if(ui.sort===k)ui.dir*=-1;else{ui.sort=k;ui.dir=k==='coin'?1:-1}saveUi();drawMarkets()};
+$('chips').onclick=e=>{const s=e.target.dataset.state;if(!s)return;ui.state=ui.state===s?'':s;saveUi();drawMarkets()};
+$('jrows').onclick=e=>{const id=e.target.dataset.id;if(id)openTrade(id)};
+for(const k of['q','group','minvol']){$(k).value=ui[k];$(k).oninput=()=>{ui[k]=$(k).value;saveUi();drawMarkets()}}
+setInterval(()=>{ // skip the redraw while a finger or mouse button is down
+  if(dirty&&!redraw.down){dirty=false;$('coins').childElementCount!==mk.size&&($('coins').innerHTML=[...mk.values()].sort((a,b)=>b.vol-a.vol).map(m=>`<option value="${esc(m.coin)}">`).join(''));drawMarkets();if(view()==='markets'){if(!$('detail').matches(':hover'))drawDetail()}else if(view()==='journal')drawJournal()}else if(!redraw.down)$('net').textContent&&fails>3&&drawMarkets()},1500);
+addEventListener('pointerdown',()=>redraw.down=true,true);for(const x of['pointerup','pointercancel'])addEventListener(x,()=>setTimeout(()=>redraw.down=false,50),true);
+async function poll(){
+  const now=Date.now();
+  if(!document.hidden||!mk.size)for(const d of dexs)if(now-(dexAt[d]||0)>(d?3e5:2e4)&&!poll[d]){poll[d]=true;loadDex(d).catch(()=>{dexAt[d]=Date.now()-(d?285e3:1e4)}).finally(()=>poll[d]=false)}
+  if(!document.hidden)syncCandles();
+}
+(async()=>{persist();redraw();await idbReady;cached=await cacheAll();
+  poll();setInterval(poll,2000);checkTrades();setInterval(checkTrades,6e4);navigator.storage?.persist?.().catch(()=>{});
+  const getDexs=async()=>{try{dexs=['',...(await api({type:'perpDexs'},20,1)).filter(Boolean).map(d=>d.name)]}catch{setTimeout(getDexs,15000)}};getDexs();
+})();
+</script>
+</body>
+</html>
