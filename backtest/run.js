@@ -36,7 +36,7 @@ for(const c of list){
     const from=at.get(d[i+1][0]);if(from==null)continue;
     coinDays++;first=Math.min(first,d[i][0]);last=Math.max(last,d[i][0]);
     const adr=mean(d.slice(i-4,i+1).map(x=>x[2]-x[3]));
-    for(const st of STOPS){const key=`${st}|${s.score}`;if((busy[key]??0)>d[i+1][0])continue;
+    for(const st of STOPS){const key=`${st}|${s.score}`;if((busy[key]??0)>=d[i+1][0])continue;
       const t=trade(k,from,adr,st,RULE.target);if(!t)continue;busy[key]=t.until;if(t.unfinished){add('unfinished|'+key,1);continue}
       add(key,{...t,t:d[i][0],coin:c.coin,grp,ok:s.ok.map(Number).join('')})}
   }
