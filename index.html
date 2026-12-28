@@ -47,11 +47,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:5px 14px;margin:0}dt{color:va
 svg{display:block;width:100%}svg text{fill:var(--mute);font-size:12px}
 #board{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px}
 .card{display:flex;flex-direction:column;width:100%;text-align:left;border:1px solid var(--line);border-radius:10px;padding:14px 15px;background:var(--panel)}
-.card.ready{border:2px solid var(--good);padding:13px 14px}
 .card .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:8px}.card .top b{font-size:18px;overflow-wrap:anywhere}
 .card .row{display:grid;grid-template-columns:18px 1fr auto;gap:6px;padding:2px 0}.card .foot{border-top:1px solid var(--line);margin-top:9px;padding-top:8px;font-size:13px}
 ol.how{padding-left:22px;max-width:80ch}ol.how li{margin:7px 0}
-#bt td:last-child,#bt th:last-child{white-space:normal}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);width:min(780px,calc(100vw - 20px));max-height:94vh;padding:20px}
 dialog::backdrop{background:#0009}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -72,14 +70,15 @@ dialog::backdrop{background:#0009}
 </header>
 <main>
 <section id="v-setups" hidden>
- <h2>Best setups</h2>
- <p class="mute" style="margin:0 0 14px;max-width:85ch">Scores each market on the three breakout rules: a long squeeze, a volume surge and a 30-day high break. A high score means the rules match. It does not mean the trade is likely to win, so read the backtest below.</p>
+ <h2>Breakout scanner</h2>
+ <p class="note"><b class="bad">This breakout failed its test. Don't trade it with real money.</b> On 2021-2023 data it had never seen, the daily version lost 0.23R per trade after costs over 374 trades. A 4-hour version lost 0.14R over 538. The gain in 2024-2026 was probably luck or a good stretch. <a href="#bt-h" id="btlink" style="color:inherit">See both tests</a></p>
+ <p class="mute" style="margin:0 0 14px;max-width:85ch">Shows which markets match three rules: a long squeeze, a volume surge and a 30-day high break. Use it to see what is moving, not as a reason to buy.</p>
  <div class="bar" id="bfilter"></div>
  <div id="board"></div><p id="bnone" class="note" hidden></p><button id="bmore" style="margin-top:12px" hidden>Show more</button>
- <h2 style="margin-top:34px">Does a high score mean anything?</h2><div id="bt"></div>
+ <h2 style="margin-top:34px" id="bt-h" tabindex="-1">Both tests of these rules</h2><div id="bt"></div>
  <h2 style="margin-top:34px">A simple routine</h2>
- <ol class="how"><li><b>Pick the market.</b> Skip coins marked dead unless they are breaking out. Expanding ones have more room to move, and normal ones suit smaller targets.</li>
- <li><b>Wait for one setup.</b> Use the same one every time. The board above looks for a 30-day high break on 1.5x normal volume after a long quiet stretch.</li>
+ <ol class="how"><li><b>Pick the market.</b> Skip coins marked dead. Expanding ones have more room to move, and normal ones suit smaller targets.</li>
+ <li><b>Wait for one setup.</b> Use the same one every time, and test it before risking money. The breakout above did not pass, so it isn't that setup.</li>
  <li><b>Set the stop before you enter.</b> Log your entry and stop, and the app shows the stop as a % of 5-day ADR.</li>
  <li><b>Start with a third.</b> Add the rest only if price confirms, and get out quickly if it doesn't.</li>
  <li><b>Log the result.</b> Review after 30 trades, then again at 100.</li></ol>
@@ -88,7 +87,7 @@ dialog::backdrop{background:#0009}
  <p><b>Squeeze.</b> The 20-day Bollinger band width (2 standard deviations) was, within the last 5 completed days, the narrowest it had been for at least 60 days. The count stops at 90.</p>
  <p><b>Volume.</b> Dollar volume over the last 24 hours is at least 1.5 times the average of the 20 completed days before it.</p>
  <p><b>Break.</b> Price is above the highest price of the 30 completed days before today.</p>
- <p><b>Confirmed</b> means all three held at the last daily close, 00:00 UTC, which is what the backtest trades. A break during the day can still fail before the close. Markets averaging under $1M a day are left out.</p></details>
+ <p><b>Timing.</b> The daily tests only count days when all three rules held at the close, 00:00 UTC. A break during the day can still fail before then. Markets averaging under $1M a day are left out.</p></details>
 </section>
 <section id="v-markets" hidden>
  <div id="err" class="note bad" hidden></div>
@@ -383,47 +382,48 @@ function setupState(m){
   return{...x,kind,entry,stop:entry-dist,target:entry+RULE.target*dist,adrPct:RULE.stop,short,volOk:m.s.state};
 }
 const signed=v=>v>0?`broken by ${pct(v)}`:`${pct(-v)} away`;
-const ruleRows=x=>[['Squeeze',x.squeeze>=RULE.look?`${RULE.look}+ days`:x.ok[0]?`${x.squeeze} days`:`${x.squeeze} days, needs ${RULE.squeeze}`],['Volume',`${(Math.floor(x.rvol*10)/10).toFixed(1)}x${x.ok[1]?'':`, needs ${RULE.rvol}x`}`],['30-day high',signed(x.dist)]].map(([n,v],i)=>`<span class="row"><span aria-hidden="true" class="${x.ok[i]?'good':'mute'}">${x.ok[i]?'✓':'○'}</span><span class="${x.ok[i]?'':'mute'}">${n}<span style="position:absolute;clip-path:inset(50%)">${x.ok[i]?' met':' not met'}</span></span><b>${v}</b></span>`).join('');
+const ruleRows=x=>[['Squeeze',x.squeeze>=RULE.look?`${RULE.look}+ days`:x.ok[0]?`${x.squeeze} days`:`${x.squeeze} days, needs ${RULE.squeeze}`],['Volume',`${(Math.floor(x.rvol*10)/10).toFixed(1)}x${x.ok[1]?'':`, needs ${RULE.rvol}x`}`],['30-day high',signed(x.dist)]].map(([n,v],i)=>`<span class="row"><span aria-hidden="true" class="${x.ok[i]?'':'mute'}">${x.ok[i]?'✓':'○'}</span><span class="${x.ok[i]?'':'mute'}">${n}<span style="position:absolute;clip-path:inset(50%)">${x.ok[i]?' met':' not met'}</span></span><b>${v}</b></span>`).join('');
 function waitFor(x){
-  if(x.kind==='confirmed')return'Confirmed at the last daily close';
-  if(x.kind==='live')return'Not confirmed until 00:00 UTC close';
-  const w=[];if(!x.ok[2])w.push(`a break of ${price(x.high)}`);if(!x.ok[1])w.push('more volume');if(!x.ok[0])w.push('a longer squeeze');return'Needs '+w.join(' and ');
+  if(x.kind==='confirmed')return'All three held at the last daily close';
+  if(x.kind==='live')return'Can still change before the 00:00 UTC close';
+  const w=[];if(!x.ok[2])w.push(`a break of ${price(x.high)}`);if(!x.ok[1])w.push('more volume');if(!x.ok[0])w.push('a longer squeeze');return'Missing: '+w.join(' and ');
 }
 function drawBoard(){
   const base=[...mk.values()].filter(visible),loaded=base.filter(m=>m.s).length,l=base.map(m=>({m,x:setupState(m)})).filter(o=>o.x&&o.x.score>0);
   l.sort((a,b)=>b.x.score-a.x.score||(b.x.kind==='confirmed')-(a.x.kind==='confirmed')||a.x.short-b.x.short||b.m.vol-a.m.vol);
   const n=k=>l.filter(o=>o.x.score===k).length,foc=document.activeElement?.closest?.('.card')?.dataset.setup;
-  $('bfilter').innerHTML=`<span><b>${n(3)}</b> ready, <b>${n(2)}</b> close, <b>${n(1)}</b> building</span><span class="mute small">${loaded<base.length?`Still loading, ${loaded} of ${base.length} markets checked`:`${base.length} markets checked`}. Uses the filters on the Markets tab.</span>`;
-  $('board').innerHTML=l.slice(0,boardMax).map(({m,x})=>`<button class="card ${x.score===3?'ready':''}" data-setup="${esc(m.coin)}"><span class="top"><b>${esc(m.coin)}</b><span class="${x.score===3?'good':'mute'}">${['','Building','Close','Ready'][x.score]} ${x.score}/3</span></span>${ruleRows(x)}<span class="foot" style="display:block">${badge(m.s.state)} <span class="mute">·</span> ${x.score===3?`stop ${pct(x.adrPct,0)} of ADR, ${price(x.stop)}<br>`:''}<span class="${x.kind==='live'?'hot':'mute'}">${waitFor(x)}</span></span></button>`).join('');
+  $('bfilter').innerHTML=`<span><b>${n(3)}</b> meet all 3 rules, <b>${n(2)}</b> meet 2, <b>${n(1)}</b> meet 1</span><span class="mute small">${loaded<base.length?`Still loading, ${loaded} of ${base.length} markets checked`:`${base.length} markets checked`}. Uses the filters on the Markets tab.</span>`;
+  $('board').innerHTML=l.slice(0,boardMax).map(({m,x})=>`<button class="card" data-setup="${esc(m.coin)}"><span class="top"><b>${esc(m.coin)}</b><span class="mute">${x.score} of 3 rules met</span></span>${ruleRows(x)}<span class="foot" style="display:block">${badge(m.s.state)} <span class="mute">·</span> <span class="mute">${waitFor(x)}</span></span></button>`).join('');
   $('bnone').hidden=l.length>0;$('bnone').textContent=!mk.size||loaded<base.length?'Checking markets, most traded first…':'No market meets any of the three rules right now. That is a normal quiet day.';
   $('bmore').hidden=l.length<=boardMax;$('bmore').textContent=`Show ${Math.min(12,l.length-boardMax)} more`;
   if(foc)[...document.querySelectorAll('.card')].find(c=>c.dataset.setup===foc)?.focus();
 }
 function drawBacktest(){
   if(!BT){$('bt').innerHTML='<p class="mute">The backtest has not been run yet.</p>';return}
-  const[r3,,,r0]=BT.score,rng=x=>x.n?`${rr(x.lo)} to ${rr(x.hi)}`:'–',cost=x=>pct(x,3),
+  const r3=BT.score[0],rng=x=>x.n?`${rr(x.lo)} to ${rr(x.hi)}`:'–',cost=x=>pct(x,3),
   line=(n,x)=>`<tr><td>${n}</td><td>${x.n?x.n.toLocaleString('en-US'):0}</td><td>${pct(x.win,0)}</td><td>${rr(x.gross)}</td><td><b>${rr(x.avg)}</b></td><td>${rng(x)}</td></tr>`,
   head=n=>`<tr><th>${n}</th><th>Trades</th><th>Win rate</th><th>Average before costs</th><th>Average after costs</th><th>Likely range (95%)</th></tr>`;
-  const money_=r3.lo>0?'Ready trades made money in this test.':r3.hi<0?'Ready trades lost money in this test.':r3.avg>0?'Ready trades came out ahead, but not by enough to rule out luck.':'Ready trades lost a little, and the result is too close to zero to rule out luck.';
-  const than=r3.lo>r0.hi?'They did better than days when no rule matched.':r3.hi<r0.lo?'They did worse than days when no rule matched.':'The gap to days when no rule matched is within normal luck.';
-  $('bt').innerHTML=`<p class="note"><b>${money_}</b> ${r3.n} trades averaged ${rr(r3.avg)} each after costs, with a ${pct(r3.win,0)} win rate. ${than}</p>
-  <div class="scroll"><table>${head('Score')}${BT.score.map(x=>line(['No rule met','1 of 3, building','2 of 3, close','3 of 3, ready'][x.score],x)).join('')}</table></div>
-  <h3>Ready trades, split up</h3><div class="scroll"><table>${head('Group')}${line(`Before ${BT.split}`,BT.halves[0])}${line(`From ${BT.split}`,BT.halves[1])}${line('Main crypto perps',BT.groups.core)}${line('Builder markets',BT.groups.builder)}${BT.stops.map(x=>line(`Stop at ${pct(x.stop,0)} of ADR${x.stop===BT.rule.stop?' (used above)':''}`,x.ready)).join('')}</table></div>
-  <details class="small mute" style="max-width:85ch;margin-top:12px"><summary>How this was tested, and its limits</summary>
+  const OLD=[['Daily, all three years',374,.21,-.17,-.23,-.43,-.02],['4-hour, all three years',538,.24,-.05,-.14,-.35,.04]].map(([n,c,w,g,v,lo,hi])=>line(n,{n:c,win:w,gross:g,avg:v,lo,hi})).join('');
+  $('bt').innerHTML=`<h3 style="margin-top:0">2021 to 2023, data the rules had never seen: failed</h3><div class="scroll"><table>${head('Version')}${OLD}</table></div>
+  <p style="max-width:85ch">What counted as passing was written down before the run. The daily version lost in every year. The 4-hour version lost in 2021 and 2023, and buying other coins at the same moments did 0.30R better per trade. This used Binance futures, 273 coins including delisted ones, because Hyperliquid's data does not go back that far.</p>
+  <h3>${BT.from.slice(0,4)} to ${BT.to.slice(0,4)}, where the rules were first tried</h3><p style="max-width:85ch">Trades meeting all three rules averaged ${rr(r3.avg)} each after costs. The likely range runs from ${rr(r3.lo)} to ${rr(r3.hi)}, so this could have been luck, and the older data suggests it was.</p>
+  <div class="scroll"><table>${head('Score')}${BT.score.map(x=>line(['No rule met','1 of 3 rules','2 of 3 rules','3 of 3 rules'][x.score],x)).join('')}</table></div>
+  <h3>Trades meeting all 3 rules in this period, split up</h3><div class="scroll"><table>${head('Group')}${line(`Before ${BT.split}`,BT.halves[0])}${line(`From ${BT.split}`,BT.halves[1])}${line('Main crypto perps',BT.groups.core)}${line('Builder markets',BT.groups.builder)}${BT.stops.map(x=>line(`Stop at ${pct(x.stop,0)} of ADR${x.stop===BT.rule.stop?' (used above)':''}`,x.ready)).join('')}</table></div>
+  <details class="small mute" style="max-width:85ch;margin-top:12px"><summary>How the second test worked, and its limits</summary>
   <p>Period: ${BT.from} to ${BT.to}, ${BT.coins} markets, ${BT.delisted} of them since delisted. Each trade buys at the open after the signal day closes, with a stop ${pct(BT.rule.stop,0)} of 5-day ADR below, a ${BT.rule.target}R target and an exit after ${BT.rule.days} days. One trade per market at a time within each score. These settings were chosen before seeing any result.</p>
   <p>Costs per side: ${cost(BT.cost.taker)} taker fee and an assumed ${cost(BT.cost.slip)} slippage. Funding is a flat assumed ${cost(BT.cost.fundingDay)} a day, not the real history. Builder market fees can differ, and only builder markets trading over $200K a day now were included, which can flatter their row. Prices come from 4-hour candles; if one candle touched both the stop and the target, it counts as a loss.</p>
   <p>Hyperliquid only provides recent candles, so this covers a limited stretch of market conditions, and it tests longs only. Many markets move together, so the trades are not independent; the range allows for that by resampling whole weeks. It tests full entries at the daily close, not breaks during the day, starter sizes or your own judgement. Past results may not repeat.</p></details>`;
 }
 function openSetup(coin){
   const m=mk.get(coin),x=m&&setupState(m);if(!x)return;
-  $('sbody').innerHTML=`<div class="bar" style="justify-content:space-between"><h2 id="sname" style="margin:0">${esc(coin)} <span class="${x.score===3?'good':'mute'}" style="font-weight:500">${['','Building','Close','Ready'][x.score]} ${x.score}/3</span></h2><button id="sclose">Close</button></div>
-  <div class="mute">${waitFor(x)}</div><svg id="schart" height="300" role="img" aria-label="Last 60 days with Bollinger bands, the 30-day high and the suggested stop" style="margin-top:10px"></svg><div id="schip" class="small mute" style="min-height:20px"></div>
+  $('sbody').innerHTML=`<div class="bar" style="justify-content:space-between"><h2 id="sname" style="margin:0">${esc(coin)} <span class="mute" style="font-weight:500">${x.score} of 3 rules met</span></h2><button id="sclose">Close</button></div>
+  <div class="mute">${waitFor(x)}</div><svg id="schart" height="300" role="img" aria-label="Last 60 days with Bollinger bands, the 30-day high and the stop used in the tests" style="margin-top:10px"></svg><div id="schip" class="small mute" style="min-height:20px"></div>
   <div class="card" style="margin:10px 0;cursor:default">${ruleRows(x)}</div>
-  <dl style="max-width:420px"><dt>${x.dist>0?'Entry, price now':'Entry, if it breaks'}</dt><dd>${price(x.entry)}</dd><dt>Suggested stop, ${pct(x.adrPct,0)} of 5-day ADR</dt><dd>${price(x.stop)}</dd><dt>Target, ${RULE.target}R</dt><dd>${price(x.target)}</dd></dl>
-  <p class="small mute">These levels copy the backtest's rules. ${BT?`There, Ready trades averaged ${rr(BT.score[0].avg)} each after costs, with a likely range of ${rr(BT.score[0].lo)} to ${rr(BT.score[0].hi)}.`:''}</p>
-  <button class="main" id="slog">Fill in the journal</button>`;
+  <dl style="max-width:420px"><dt>${x.dist>0?'Price now':'Breakout level'}</dt><dd>${price(x.entry)}</dd><dt>Test stop, ${pct(x.adrPct,0)} of 5-day ADR</dt><dd>${price(x.stop)}</dd><dt>Test target, ${RULE.target}R</dt><dd>${price(x.target)}</dd></dl>
+  <p class="small mute">These are the levels the tests used, not advice. The rules lost money on 2021-2023 data.</p>
+  <button id="slog">Log as a paper trade</button>`;
   $('sdlg').showModal();$('sclose').onclick=()=>$('sdlg').close();
-  $('slog').onclick=()=>{$('sdlg').close();const f=v=>+v.toPrecision(5);openTrade(null,coin,{entry:f(x.entry),stop:f(x.stop),target:f(x.target),setup:'Squeeze breakout'})};
+  $('slog').onclick=()=>{$('sdlg').close();const f=v=>+v.toPrecision(5);openTrade(null,coin,{entry:f(x.entry),stop:f(x.stop),target:f(x.target),setup:'Squeeze breakout (paper)',notes:'Paper trade'})};
   drawSetupChart(m,x);
 }
 function drawSetupChart(m,x){
@@ -575,6 +575,7 @@ addEventListener('hashchange',redraw);addEventListener('resize',()=>{clearTimeou
 addEventListener('storage',e=>{if(e.key==='vd-trades'){trades=(store.get('vd-trades',[])||[]).map(clean).filter(Boolean);redraw()}});
 $('rows').onclick=e=>{const c=e.target.closest('tr')?.dataset.coin;if(!c)return;ui.sel=c;saveUi();drawMarkets();drawDetail();syncCandles();if(innerWidth<=1050)$('detail').scrollIntoView({block:'start'})};
 $('board').onclick=e=>{const c=e.target.closest('.card');if(c)openSetup(c.dataset.setup)};
+$('btlink').onclick=e=>{e.preventDefault();$('bt-h').scrollIntoView();$('bt-h').focus()};
 $('bmore').onclick=()=>{boardMax+=12;drawBoard()};
 $('heads').onclick=e=>{const k=e.target.dataset.sort;if(!k)return;if(ui.sort===k)ui.dir*=-1;else{ui.sort=k;ui.dir=k==='coin'?1:-1}saveUi();drawMarkets()};
 $('chips').onclick=e=>{const s=e.target.dataset.state;if(!s)return;ui.state=ui.state===s?'':s;saveUi();drawMarkets()};

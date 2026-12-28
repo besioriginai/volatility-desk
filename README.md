@@ -1,6 +1,6 @@
 # Volatility desk and journal
 
-A single-page app for Hyperliquid perps: ATR, ADR and session ranges for each market, a board that scores breakout setups, a trade journal that records every stop as a percentage of 5-day ADR, and a review page.
+A single-page app for Hyperliquid perps: ATR, ADR and session ranges for each market, a scanner for breakout rules (which failed their 2021-2023 test, see `backtest/plan-2021-2023.md`), a trade journal that records every stop as a percentage of 5-day ADR, and a review page.
 
 Everything is in `index.html`, with no build step. Open it in a browser, or serve it with GitHub Pages from the root of `main`.
 
